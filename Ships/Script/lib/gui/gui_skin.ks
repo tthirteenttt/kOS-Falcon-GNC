@@ -1,8 +1,9 @@
 // ============================================================================
-// SpaceX Minimalist 9-Slice GUI Skin (gui_skin.ks) v2.0
+// SpaceX Minimalist 9-Slice GUI Skin (gui_skin.ks) v2.0.1
 // ----------------------------------------------------------------------------
-// Applies a matte-obsidian, 1px hairline dark theme using 9-slice PNGs in
-// 0:/assets/gui/ (loaded automatically from Archive by kOS StyleState:BG).
+// Matte-obsidian, 1px hairline dark theme using 9-slice PNGs in 0:/assets/gui/.
+// IMPORTANT kOS RULE: Never mutate :WIDTH/:ALIGN/:HEIGHT on shared SKIN styles;
+// use per-widget styler helpers below so every widget owns an independent STYLE.
 // ============================================================================
 
 FUNCTION sx_set_rect {
@@ -13,46 +14,54 @@ FUNCTION sx_set_rect {
     SET r_obj:BOTTOM TO b_px.
 }
 
-FUNCTION sx_col_white { RETURN RGBA(0.95, 0.97, 0.99, 1.0). }
-FUNCTION sx_col_muted { RETURN RGBA(0.55, 0.63, 0.74, 1.0). }
-FUNCTION sx_col_label { RETURN RGBA(0.47, 0.56, 0.67, 1.0). }
-FUNCTION sx_col_cyan  { RETURN RGBA(0.18, 0.73, 1.00, 1.0). }
-FUNCTION sx_col_green { RETURN RGBA(0.15, 0.85, 0.48, 1.0). }
-FUNCTION sx_col_amber { RETURN RGBA(0.98, 0.69, 0.18, 1.0). }
-FUNCTION sx_col_red   { RETURN RGBA(0.95, 0.30, 0.40, 1.0). }
+FUNCTION sx_col_white { RETURN RGBA(0.96, 0.98, 1.00, 1.0). }
+FUNCTION sx_col_muted { RETURN RGBA(0.62, 0.70, 0.80, 1.0). }
+FUNCTION sx_col_label { RETURN RGBA(0.52, 0.62, 0.74, 1.0). }
+FUNCTION sx_col_cyan  { RETURN RGBA(0.18, 0.74, 1.00, 1.0). }
+FUNCTION sx_col_green { RETURN RGBA(0.16, 0.86, 0.50, 1.0). }
+FUNCTION sx_col_amber { RETURN RGBA(0.98, 0.70, 0.20, 1.0). }
+FUNCTION sx_col_red   { RETURN RGBA(0.96, 0.32, 0.42, 1.0). }
 
 FUNCTION sx_apply_skin {
     PARAMETER win.
 
     LOCAL sk IS win:SKIN.
 
-    // 1. Main Window Frame (obsidian + 2px SpaceX cyan top bar)
+    // 1. Main Window Frame — apply to BOTH skin template AND win:STYLE directly
+    // (GUI() clones SKIN:WINDOW at creation time, before sx_apply_skin runs!)
     LOCAL w_st IS sk:WINDOW.
     SET w_st:NORMAL:BG TO "assets/gui/win_bg".
     SET w_st:ON:BG TO "assets/gui/win_bg".
     SET w_st:NORMAL:TEXTCOLOR TO sx_col_white().
     sx_set_rect(w_st:BORDER, 5, 5, 5, 5).
-    sx_set_rect(w_st:PADDING, 10, 10, 10, 10).
+    sx_set_rect(w_st:PADDING, 14, 14, 14, 14).
     sx_set_rect(w_st:MARGIN, 0, 0, 0, 0).
+
+    SET win:STYLE:NORMAL:BG TO "assets/gui/win_bg".
+    SET win:STYLE:ON:BG TO "assets/gui/win_bg".
+    SET win:STYLE:NORMAL:TEXTCOLOR TO sx_col_white().
+    sx_set_rect(win:STYLE:BORDER, 5, 5, 5, 5).
+    sx_set_rect(win:STYLE:PADDING, 14, 14, 14, 14).
+    sx_set_rect(win:STYLE:MARGIN, 0, 0, 0, 0).
 
     // 2. Default Card Box
     LOCAL b_st IS sk:BOX.
     SET b_st:NORMAL:BG TO "assets/gui/card_bg".
     SET b_st:NORMAL:TEXTCOLOR TO sx_col_white().
     sx_set_rect(b_st:BORDER, 4, 4, 4, 4).
-    sx_set_rect(b_st:PADDING, 8, 8, 6, 6).
-    sx_set_rect(b_st:MARGIN, 0, 0, 3, 3).
+    sx_set_rect(b_st:PADDING, 11, 11, 8, 8).
+    sx_set_rect(b_st:MARGIN, 0, 0, 4, 4).
 
-    // 3. Default Label
+    // 3. Default Label (readable 14px, clean white)
     LOCAL l_st IS sk:LABEL.
     SET l_st:NORMAL:TEXTCOLOR TO sx_col_white().
-    SET l_st:FONTSIZE TO 12.
+    SET l_st:FONTSIZE TO 14.
     SET l_st:RICHTEXT TO TRUE.
     SET l_st:WORDWRAP TO FALSE.
     sx_set_rect(l_st:PADDING, 0, 0, 1, 1).
-    sx_set_rect(l_st:MARGIN, 0, 0, 1, 1).
+    sx_set_rect(l_st:MARGIN, 0, 0, 2, 2).
 
-    // 4. Text Input Fields (recessed obsidian + cyan focus ring)
+    // 4. Default Text Input Field (generous 30px tall, crisp 14px text)
     LOCAL tf_st IS sk:TEXTFIELD.
     SET tf_st:NORMAL:BG TO "assets/gui/input_bg".
     SET tf_st:HOVER:BG TO "assets/gui/input_bg".
@@ -62,14 +71,14 @@ FUNCTION sx_apply_skin {
     SET tf_st:HOVER:TEXTCOLOR TO sx_col_white().
     SET tf_st:FOCUSED:TEXTCOLOR TO sx_col_white().
     SET tf_st:ACTIVE:TEXTCOLOR TO sx_col_white().
-    SET tf_st:FONTSIZE TO 12.
+    SET tf_st:FONTSIZE TO 14.
     SET tf_st:ALIGN TO "RIGHT".
-    SET tf_st:HEIGHT TO 23.
+    SET tf_st:HEIGHT TO 30.
     sx_set_rect(tf_st:BORDER, 4, 4, 4, 4).
-    sx_set_rect(tf_st:PADDING, 6, 6, 3, 3).
-    sx_set_rect(tf_st:MARGIN, 1, 1, 1, 1).
+    sx_set_rect(tf_st:PADDING, 8, 8, 4, 4).
+    sx_set_rect(tf_st:MARGIN, 2, 2, 2, 2).
 
-    // 5. Default Buttons (matte slate + cyan hover hairline)
+    // 5. Default Button (generous 32px tall, crisp 13px text)
     LOCAL btn_st IS sk:BUTTON.
     SET btn_st:NORMAL:BG TO "assets/gui/btn_idle".
     SET btn_st:HOVER:BG TO "assets/gui/btn_hover".
@@ -82,192 +91,189 @@ FUNCTION sx_apply_skin {
     SET btn_st:ACTIVE:TEXTCOLOR TO sx_col_white().
     SET btn_st:ON:TEXTCOLOR TO sx_col_white().
     SET btn_st:HOVER_ON:TEXTCOLOR TO sx_col_white().
-    SET btn_st:FONTSIZE TO 11.
+    SET btn_st:FONTSIZE TO 13.
     SET btn_st:ALIGN TO "CENTER".
-    SET btn_st:HEIGHT TO 26.
+    SET btn_st:HEIGHT TO 32.
     sx_set_rect(btn_st:BORDER, 4, 4, 4, 4).
-    sx_set_rect(btn_st:PADDING, 8, 8, 3, 3).
+    sx_set_rect(btn_st:PADDING, 10, 10, 4, 4).
     sx_set_rect(btn_st:MARGIN, 2, 2, 2, 2).
 
-    // 6. Toggle / Checkbox
+    // 6. Default Toggle / Checkbox
     LOCAL tg_st IS sk:TOGGLE.
     SET tg_st:NORMAL:TEXTCOLOR TO sx_col_muted().
     SET tg_st:HOVER:TEXTCOLOR TO sx_col_white().
     SET tg_st:ON:TEXTCOLOR TO sx_col_cyan().
     SET tg_st:HOVER_ON:TEXTCOLOR TO sx_col_cyan().
-    SET tg_st:FONTSIZE TO 11.
-    sx_set_rect(tg_st:MARGIN, 2, 2, 2, 2).
+    SET tg_st:FONTSIZE TO 13.
+    sx_set_rect(tg_st:MARGIN, 4, 2, 4, 2).
+}
 
-    // 7. PopupMenu
-    LOCAL pm_st IS sk:POPUPMENU.
-    SET pm_st:NORMAL:BG TO "assets/gui/btn_idle".
-    SET pm_st:HOVER:BG TO "assets/gui/btn_hover".
-    SET pm_st:ACTIVE:BG TO "assets/gui/btn_active".
-    SET pm_st:NORMAL:TEXTCOLOR TO sx_col_white().
-    SET pm_st:HOVER:TEXTCOLOR TO sx_col_white().
-    SET pm_st:FONTSIZE TO 11.
-    SET pm_st:HEIGHT TO 24.
-    sx_set_rect(pm_st:BORDER, 4, 4, 4, 4).
-    sx_set_rect(pm_st:PADDING, 6, 6, 3, 3).
+// ---- Per-Widget Style Helpers (mutate ONLY the widget's private STYLE!) ----
 
-    // ---- Custom Named SpaceX Styles ----
+FUNCTION sx_lbl {
+    PARAMETER parent, txt, fs IS 14, col IS sx_col_white(), align_s IS "LEFT", w_px IS 0, wrap_on IS FALSE.
+    LOCAL lbl IS parent:ADDLABEL(txt).
+    SET lbl:STYLE:FONTSIZE TO fs.
+    SET lbl:STYLE:NORMAL:TEXTCOLOR TO col.
+    SET lbl:STYLE:ALIGN TO align_s.
+    SET lbl:STYLE:RICHTEXT TO TRUE.
+    SET lbl:STYLE:WORDWRAP TO wrap_on.
+    IF w_px > 0 { SET lbl:STYLE:WIDTH TO w_px. }
+    RETURN lbl.
+}
 
-    // Title Header
-    LOCAL st_title IS sk:ADD("SX_TITLE", sk:LABEL).
-    SET st_title:FONTSIZE TO 13.
-    SET st_title:NORMAL:TEXTCOLOR TO sx_col_white().
+FUNCTION sx_field {
+    PARAMETER parent, init_txt, w_px IS 0.
+    LOCAL fld IS parent:ADDTEXTFIELD(init_txt).
+    SET fld:STYLE:FONTSIZE TO 14.
+    SET fld:STYLE:HEIGHT TO 30.
+    SET fld:STYLE:ALIGN TO "RIGHT".
+    IF w_px > 0 { SET fld:STYLE:WIDTH TO w_px. }
+    RETURN fld.
+}
 
-    // Muted Section Header (UPPERCASE)
-    LOCAL st_sec IS sk:ADD("SX_SECTION", sk:LABEL).
-    SET st_sec:FONTSIZE TO 10.
-    SET st_sec:NORMAL:TEXTCOLOR TO sx_col_label().
-    sx_set_rect(st_sec:PADDING, 0, 0, 2, 2).
+FUNCTION sx_set_btn_variant {
+    PARAMETER btn, variant_name.
+    LOCAL st IS btn:STYLE.
+    IF variant_name = "PRIMARY" {
+        SET st:NORMAL:BG TO "assets/gui/btn_primary".
+        SET st:HOVER:BG TO "assets/gui/btn_primary_hover".
+        SET st:ACTIVE:BG TO "assets/gui/btn_active".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_white().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    } ELSE IF variant_name = "DANGER" {
+        SET st:NORMAL:BG TO "assets/gui/btn_danger".
+        SET st:HOVER:BG TO "assets/gui/btn_danger_hover".
+        SET st:ACTIVE:BG TO "assets/gui/btn_danger".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_white().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    } ELSE IF variant_name = "SEG_ON" {
+        SET st:NORMAL:BG TO "assets/gui/btn_primary".
+        SET st:HOVER:BG TO "assets/gui/btn_primary_hover".
+        SET st:ACTIVE:BG TO "assets/gui/btn_primary".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_white().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    } ELSE IF variant_name = "SEG_OFF" {
+        SET st:NORMAL:BG TO "assets/gui/btn_idle".
+        SET st:HOVER:BG TO "assets/gui/btn_hover".
+        SET st:ACTIVE:BG TO "assets/gui/btn_active".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_muted().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    } ELSE IF variant_name = "TAB_ON" {
+        SET st:NORMAL:BG TO "assets/gui/tab_on".
+        SET st:HOVER:BG TO "assets/gui/tab_on".
+        SET st:ACTIVE:BG TO "assets/gui/tab_on".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_cyan().
+        SET st:HOVER:TEXTCOLOR TO sx_col_cyan().
+    } ELSE IF variant_name = "TAB_OFF" {
+        SET st:NORMAL:BG TO "assets/gui/tab_off".
+        SET st:HOVER:BG TO "assets/gui/tab_off".
+        SET st:ACTIVE:BG TO "assets/gui/tab_on".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_muted().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    } ELSE {
+        SET st:NORMAL:BG TO "assets/gui/btn_idle".
+        SET st:HOVER:BG TO "assets/gui/btn_hover".
+        SET st:ACTIVE:BG TO "assets/gui/btn_active".
+        SET st:NORMAL:TEXTCOLOR TO sx_col_white().
+        SET st:HOVER:TEXTCOLOR TO sx_col_white().
+    }
+}
 
-    // Muted Field Label
-    LOCAL st_muted IS sk:ADD("SX_MUTED", sk:LABEL).
-    SET st_muted:FONTSIZE TO 11.
-    SET st_muted:NORMAL:TEXTCOLOR TO sx_col_muted().
+FUNCTION sx_btn {
+    PARAMETER parent, txt, variant_name IS "DEFAULT", w_px IS 0, h_px IS 32, fs IS 13.
+    LOCAL btn IS parent:ADDBUTTON(txt).
+    sx_set_btn_variant(btn, variant_name).
+    SET btn:STYLE:FONTSIZE TO fs.
+    SET btn:STYLE:HEIGHT TO h_px.
+    SET btn:STYLE:ALIGN TO "CENTER".
+    IF w_px > 0 { SET btn:STYLE:WIDTH TO w_px. }
+    RETURN btn.
+}
 
-    // Large Webcast Telemetry Value
-    LOCAL st_vlg IS sk:ADD("SX_VAL_LG", sk:LABEL).
-    SET st_vlg:FONTSIZE TO 16.
-    SET st_vlg:NORMAL:TEXTCOLOR TO sx_col_white().
+FUNCTION sx_set_badge_kind {
+    PARAMETER box_w, kind_str.
+    LOCAL st IS box_w:STYLE.
+    IF kind_str = "GO" {
+        SET st:NORMAL:BG TO "assets/gui/badge_go".
+    } ELSE IF kind_str = "WARN" {
+        SET st:NORMAL:BG TO "assets/gui/badge_warn".
+    } ELSE IF kind_str = "NOGO" {
+        SET st:NORMAL:BG TO "assets/gui/badge_nogo".
+    } ELSE IF kind_str = "LOG" {
+        SET st:NORMAL:BG TO "assets/gui/log_bg".
+    } ELSE {
+        SET st:NORMAL:BG TO "assets/gui/card_bg".
+    }
+    sx_set_rect(st:BORDER, 4, 4, 4, 4).
+}
 
-    // Medium Telemetry Value
-    LOCAL st_vmd IS sk:ADD("SX_VAL_MD", sk:LABEL).
-    SET st_vmd:FONTSIZE TO 12.
-    SET st_vmd:NORMAL:TEXTCOLOR TO sx_col_white().
+FUNCTION sx_badge_box {
+    PARAMETER parent, kind_str IS "GO".
+    LOCAL bx IS parent:ADDVBOX().
+    sx_set_badge_kind(bx, kind_str).
+    sx_set_rect(bx:STYLE:PADDING, 10, 8, 6, 6).
+    sx_set_rect(bx:STYLE:MARGIN, 0, 0, 3, 3).
+    RETURN bx.
+}
 
-    // Cyan Accent Readout
-    LOCAL st_vcy IS sk:ADD("SX_VAL_CYAN", sk:LABEL).
-    SET st_vcy:FONTSIZE TO 12.
-    SET st_vcy:NORMAL:TEXTCOLOR TO sx_col_cyan().
+FUNCTION sx_log_box {
+    PARAMETER parent.
+    LOCAL bx IS parent:ADDVBOX().
+    sx_set_badge_kind(bx, "LOG").
+    sx_set_rect(bx:STYLE:PADDING, 8, 8, 6, 6).
+    sx_set_rect(bx:STYLE:MARGIN, 0, 0, 4, 4).
+    RETURN bx.
+}
 
-    // Primary CTA Button (SpaceX Blue)
-    LOCAL st_pri IS sk:ADD("SX_BTN_PRIMARY", sk:BUTTON).
-    SET st_pri:NORMAL:BG TO "assets/gui/btn_primary".
-    SET st_pri:HOVER:BG TO "assets/gui/btn_primary_hover".
-    SET st_pri:ACTIVE:BG TO "assets/gui/btn_active".
-    SET st_pri:HEIGHT TO 28.
-    SET st_pri:FONTSIZE TO 11.
+FUNCTION sx_bar_track {
+    PARAMETER parent.
+    LOCAL trk IS parent:ADDHBOX().
+    SET trk:STYLE:NORMAL:BG TO "assets/gui/bar_track".
+    SET trk:STYLE:HEIGHT TO 10.
+    sx_set_rect(trk:STYLE:BORDER, 2, 2, 2, 2).
+    sx_set_rect(trk:STYLE:PADDING, 1, 1, 1, 1).
+    sx_set_rect(trk:STYLE:MARGIN, 0, 0, 3, 4).
+    LOCAL fill IS trk:ADDLABEL("").
+    SET fill:STYLE:NORMAL:BG TO "assets/gui/bar_fill_cyan".
+    SET fill:STYLE:HEIGHT TO 8.
+    SET fill:STYLE:WIDTH TO 2.
+    sx_set_rect(fill:STYLE:BORDER, 2, 2, 2, 2).
+    sx_set_rect(fill:STYLE:PADDING, 0, 0, 0, 0).
+    sx_set_rect(fill:STYLE:MARGIN, 0, 0, 0, 0).
+    RETURN fill.
+}
 
-    // Danger / Abort Button (Crimson)
-    LOCAL st_dng IS sk:ADD("SX_BTN_DANGER", sk:BUTTON).
-    SET st_dng:NORMAL:BG TO "assets/gui/btn_danger".
-    SET st_dng:HOVER:BG TO "assets/gui/btn_danger_hover".
-    SET st_dng:ACTIVE:BG TO "assets/gui/btn_danger".
-    SET st_dng:HEIGHT TO 26.
-    SET st_dng:FONTSIZE TO 11.
+// SpaceX 104x104 circular arc telemetry gauge (caption / big value / unit)
+FUNCTION sx_gauge_ring {
+    PARAMETER parent, cap_txt, init_val, unit_txt.
+    LOCAL ring IS parent:ADDVBOX().
+    SET ring:STYLE:NORMAL:BG TO "assets/gui/gauge_ring".
+    SET ring:STYLE:WIDTH TO 104.
+    SET ring:STYLE:HEIGHT TO 104.
+    sx_set_rect(ring:STYLE:BORDER, 0, 0, 0, 0).
+    sx_set_rect(ring:STYLE:PADDING, 4, 4, 18, 12).
+    sx_set_rect(ring:STYLE:MARGIN, 4, 4, 2, 2).
 
-    // Compact Utility Button (LZ preset / header icon)
-    LOCAL st_sm IS sk:ADD("SX_BTN_SM", sk:BUTTON).
-    SET st_sm:HEIGHT TO 22.
-    SET st_sm:FONTSIZE TO 10.
-    sx_set_rect(st_sm:PADDING, 5, 5, 2, 2).
-    sx_set_rect(st_sm:MARGIN, 1, 1, 1, 1).
+    LOCAL l_cap IS sx_lbl(ring, cap_txt, 10, sx_col_muted(), "CENTER").
+    LOCAL l_val IS sx_lbl(ring, "<b>" + init_val + "</b>", 22, sx_col_white(), "CENTER").
+    LOCAL l_uni IS sx_lbl(ring, unit_txt, 10, sx_col_muted(), "CENTER").
+    sx_set_rect(l_cap:STYLE:MARGIN, 0, 0, 0, 0).
+    sx_set_rect(l_val:STYLE:MARGIN, 0, 0, 0, 0).
+    sx_set_rect(l_uni:STYLE:MARGIN, 0, 0, 0, 0).
 
-    // Segmented Active Button (selected mode)
-    LOCAL st_seg_on IS sk:ADD("SX_SEG_ON", sk:BUTTON).
-    SET st_seg_on:NORMAL:BG TO "assets/gui/btn_primary".
-    SET st_seg_on:HOVER:BG TO "assets/gui/btn_primary_hover".
-    SET st_seg_on:ACTIVE:BG TO "assets/gui/btn_primary".
-    SET st_seg_on:NORMAL:TEXTCOLOR TO sx_col_white().
-    SET st_seg_on:HEIGHT TO 24.
-    SET st_seg_on:FONTSIZE TO 11.
+    RETURN LEXICON("BOX", ring, "CAP", l_cap, "VAL", l_val, "UNIT", l_uni).
+}
 
-    LOCAL st_seg_off IS sk:ADD("SX_SEG_OFF", sk:BUTTON).
-    SET st_seg_off:NORMAL:BG TO "assets/gui/btn_idle".
-    SET st_seg_off:HOVER:BG TO "assets/gui/btn_hover".
-    SET st_seg_off:NORMAL:TEXTCOLOR TO sx_col_muted().
-    SET st_seg_off:HEIGHT TO 24.
-    SET st_seg_off:FONTSIZE TO 11.
-
-    // Tabs (underline indicator)
-    LOCAL st_toff IS sk:ADD("SX_TAB_OFF", sk:BUTTON).
-    SET st_toff:NORMAL:BG TO "assets/gui/tab_off".
-    SET st_toff:HOVER:BG TO "assets/gui/tab_off".
-    SET st_toff:ACTIVE:BG TO "assets/gui/tab_on".
-    SET st_toff:NORMAL:TEXTCOLOR TO sx_col_muted().
-    SET st_toff:HOVER:TEXTCOLOR TO sx_col_white().
-    SET st_toff:HEIGHT TO 26.
-    SET st_toff:FONTSIZE TO 11.
-    sx_set_rect(st_toff:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_toff:MARGIN, 0, 0, 0, 4).
-
-    LOCAL st_ton IS sk:ADD("SX_TAB_ON", sk:BUTTON).
-    SET st_ton:NORMAL:BG TO "assets/gui/tab_on".
-    SET st_ton:HOVER:BG TO "assets/gui/tab_on".
-    SET st_ton:ACTIVE:BG TO "assets/gui/tab_on".
-    SET st_ton:NORMAL:TEXTCOLOR TO sx_col_cyan().
-    SET st_ton:HOVER:TEXTCOLOR TO sx_col_cyan().
-    SET st_ton:HEIGHT TO 26.
-    SET st_ton:FONTSIZE TO 11.
-    sx_set_rect(st_ton:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_ton:MARGIN, 0, 0, 0, 4).
-
-    // Recessed Console Log Box & Text
-    LOCAL st_logb IS sk:ADD("SX_LOG_BOX", sk:BOX).
-    SET st_logb:NORMAL:BG TO "assets/gui/log_bg".
-    sx_set_rect(st_logb:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_logb:PADDING, 6, 6, 5, 5).
-
-    LOCAL st_logt IS sk:ADD("SX_LOG_TEXT", sk:LABEL).
-    SET st_logt:FONTSIZE TO 10.
-    SET st_logt:NORMAL:TEXTCOLOR TO RGBA(0.74, 0.81, 0.89, 1.0).
-    SET st_logt:WORDWRAP TO TRUE.
-    SET st_logt:RICHTEXT TO TRUE.
-
-    // Envelope Status Badges (GO / WARN / NO-GO)
-    LOCAL st_go IS sk:ADD("SX_BADGE_GO", sk:BOX).
-    SET st_go:NORMAL:BG TO "assets/gui/badge_go".
-    sx_set_rect(st_go:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_go:PADDING, 8, 6, 4, 4).
-    sx_set_rect(st_go:MARGIN, 0, 0, 2, 2).
-
-    LOCAL st_warn IS sk:ADD("SX_BADGE_WARN", sk:BOX).
-    SET st_warn:NORMAL:BG TO "assets/gui/badge_warn".
-    sx_set_rect(st_warn:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_warn:PADDING, 8, 6, 4, 4).
-    sx_set_rect(st_warn:MARGIN, 0, 0, 2, 2).
-
-    LOCAL st_nogo IS sk:ADD("SX_BADGE_NOGO", sk:BOX).
-    SET st_nogo:NORMAL:BG TO "assets/gui/badge_nogo".
-    sx_set_rect(st_nogo:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_nogo:PADDING, 8, 6, 4, 4).
-    sx_set_rect(st_nogo:MARGIN, 0, 0, 2, 2).
-
-    // Progress Bar Track & Fills
-    LOCAL st_trk IS sk:ADD("SX_BAR_TRACK", sk:BOX).
-    SET st_trk:NORMAL:BG TO "assets/gui/bar_track".
-    SET st_trk:HEIGHT TO 8.
-    sx_set_rect(st_trk:BORDER, 2, 2, 2, 2).
-    sx_set_rect(st_trk:PADDING, 1, 1, 1, 1).
-    sx_set_rect(st_trk:MARGIN, 0, 0, 2, 4).
-
-    LOCAL st_fc IS sk:ADD("SX_BAR_CYAN", sk:LABEL).
-    SET st_fc:NORMAL:BG TO "assets/gui/bar_fill_cyan".
-    SET st_fc:HEIGHT TO 6.
-    sx_set_rect(st_fc:BORDER, 2, 2, 2, 2).
-    sx_set_rect(st_fc:PADDING, 0, 0, 0, 0).
-    sx_set_rect(st_fc:MARGIN, 0, 0, 0, 0).
-
-    LOCAL st_fg IS sk:ADD("SX_BAR_GREEN", sk:LABEL).
-    SET st_fg:NORMAL:BG TO "assets/gui/bar_fill_green".
-    SET st_fg:HEIGHT TO 6.
-    sx_set_rect(st_fg:BORDER, 2, 2, 2, 2).
-    sx_set_rect(st_fg:PADDING, 0, 0, 0, 0).
-    sx_set_rect(st_fg:MARGIN, 0, 0, 0, 0).
-
-    LOCAL st_fa IS sk:ADD("SX_BAR_AMBER", sk:LABEL).
-    SET st_fa:NORMAL:BG TO "assets/gui/bar_fill_amber".
-    SET st_fa:HEIGHT TO 6.
-    sx_set_rect(st_fa:BORDER, 2, 2, 2, 2).
-    sx_set_rect(st_fa:PADDING, 0, 0, 0, 0).
-    sx_set_rect(st_fa:MARGIN, 0, 0, 0, 0).
-
-    // Minimized Pill Window Style
-    LOCAL st_pill IS sk:ADD("SX_PILL", sk:BOX).
-    SET st_pill:NORMAL:BG TO "assets/gui/pill_bg".
-    sx_set_rect(st_pill:BORDER, 4, 4, 4, 4).
-    sx_set_rect(st_pill:PADDING, 8, 8, 4, 4).
+// SpaceX 104x104 9-Engine Octaweb status icon (swaps eng_0 / eng_1 / eng_3 / eng_9)
+FUNCTION sx_octaweb_widget {
+    PARAMETER parent.
+    LOCAL ico IS parent:ADDLABEL("").
+    SET ico:STYLE:NORMAL:BG TO "assets/gui/eng_0".
+    SET ico:STYLE:WIDTH TO 104.
+    SET ico:STYLE:HEIGHT TO 104.
+    sx_set_rect(ico:STYLE:BORDER, 0, 0, 0, 0).
+    sx_set_rect(ico:STYLE:PADDING, 0, 0, 0, 0).
+    sx_set_rect(ico:STYLE:MARGIN, 4, 4, 2, 2).
+    RETURN ico.
 }

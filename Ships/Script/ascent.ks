@@ -18,7 +18,16 @@ RUNONCEPATH("0:/lib/telemetry/hud_display.ks").
 RUNONCEPATH("0:/lib/gui/flight_hud_gui.ks").
 RUNONCEPATH("0:/lib/control/engine_manager.ks").
 RUNONCEPATH("0:/lib/control/gridfin_mixer.ks").
-RUNPATH("0:/config/ascent_config.ks").
+LOCAL use_live_gui_cfg IS FALSE.
+IF DEFINED GNC_GUI_CONFIG_READY {
+    IF GNC_GUI_CONFIG_READY {
+        SET use_live_gui_cfg TO TRUE.
+        SET GNC_GUI_CONFIG_READY TO FALSE.
+    }
+}
+IF NOT use_live_gui_cfg {
+    RUNPATH("0:/config/ascent_config.ks").
+}
 
 // Singularity-free 3D ascent attitude from 90 deg vertical to 0 deg horizontal
 FUNCTION make_ascent_attitude {

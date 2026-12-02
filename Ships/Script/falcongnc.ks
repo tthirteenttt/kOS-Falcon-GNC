@@ -29,6 +29,9 @@ IF on_launchpad {
 
     LOCAL choice IS run_mission_setup_gui(ASCENT_CONFIG, RECOVERY_CONFIG).
     IF choice = "LAUNCH" {
+        // Bypass kOS RUNPATH bytecode cache: ascent.ks consumes live in-memory ASCENT_CONFIG
+        // updated by Mission Control (which has also been persisted to 0:/config/*.ks).
+        GLOBAL GNC_GUI_CONFIG_READY IS TRUE.
         RUNPATH("0:/ascent.ks").
     } ELSE {
         log_info("GNC", "Mission Control closed.").

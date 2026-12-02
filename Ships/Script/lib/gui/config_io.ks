@@ -27,8 +27,8 @@ FUNCTION bool_to_ks {
 
 FUNCTION ks_quote {
     PARAMETER s_val.
-    LOCAL q IS CHAR(34).
-    RETURN q + s_val + q.
+    LOCAL qt_ch IS CHAR(34).
+    RETURN qt_ch + s_val + qt_ch.
 }
 
 FUNCTION ks_kv_num {
@@ -61,10 +61,10 @@ FUNCTION load_rtls_lz_presets {
         LOCAL raw_txt IS OPEN(lz_path):READALL:STRING.
         LOCAL raw_lines IS raw_txt:SPLIT(CHAR(10)).
         LOCAL non_empty IS LIST().
-        FOR ln IN raw_lines {
-            LOCAL t_ln IS ln:REPLACE(CHAR(13), ""):TRIM.
-            IF t_ln:LENGTH > 0 {
-                non_empty:ADD(t_ln).
+        FOR raw_ln IN raw_lines {
+            LOCAL trimmed_ln IS raw_ln:REPLACE(CHAR(13), ""):TRIM.
+            IF trimmed_ln:LENGTH > 0 {
+                non_empty:ADD(trimmed_ln).
             }
         }
         LOCAL idx IS 0.

@@ -1,173 +1,294 @@
 // ============================================================================
-// SpaceX Compact Flight Telemetry HUD (flight_hud_gui.ks) v2.0
+// SpaceX Webcast Telemetry Bar + GNC Console Drawer (flight_hud_gui.ks) v2.0.2
 // ----------------------------------------------------------------------------
-// Lightweight 5 Hz webcast-style telemetry display for Ascent, S2 UPEG, and
-// Stage 1 Booster Recovery (ASDS / RTLS). Supports one-click pill minimize,
-// live phase banner, slim throttle bar, and 5-line event console.
+// Wide webcast bar:
+//   * Stage 1 Ascent & Recovery (856 px):
+//       [ALTITUDE ring] [SPEED ring] [PREV - CUR - NEXT / T+ Clock] [MASS ring] [9-ENG OCTAWEB]
+//   * Stage 2 Orbital Insertion (636 px, symmetrical):
+//       [ALTITUDE ring] [PREV - CUR - NEXT / T+ Clock] [SPEED ring]
+// Below the webcast bar sits a collapsible GNC Console Drawer showing detailed
+// FSM phase, V-SPD / H-SPD / PROP / T-GO, throttle bar, context badge, and
+// 4-line color-coded event log.
 // ============================================================================
 
 RUNONCEPATH("0:/lib/gui/gui_skin.ks").
 
 GLOBAL ACTIVE_HUD_GUI IS FALSE.
 
-FUNCTION create_flight_hud_gui {
-    PARAMETER header_title IS "FALCON 9 GNC", init_mode IS "FLIGHT".
+FUNCTION pad2_int {
+    PARAMETER n_val.
+    LOCAL iv IS FLOOR(MAX(0, n_val)).
+    IF iv < 10 { RETURN "0" + iv. }
+    RETURN "" + iv.
+}
 
-    LOCAL win IS GUI(344).
+FUNCTION format_mission_clock {
+    PARAMETER met_sec.
+    LOCAL tot IS FLOOR(MAX(0, met_sec)).
+    LOCAL hrs IS FLOOR(tot / 3600).
+    LOCAL mins IS FLOOR(MOD(tot, 3600) / 60).
+    LOCAL secs IS MOD(tot, 60).
+    RETURN "T+ " + pad2_int(hrs) + ":" + pad2_int(mins) + ":" + pad2_int(secs).
+}
+
+FUNCTION resolve_spacex_timeline {
+    PARAMETER fsm_phase, mode_str, radar_alt.
+
+    IF mode_str = "UPEG-S2" {
+        IF fsm_phase = "ST_S2_CLEARANCE" {
+            RETURN LIST("MECO", "STAGE SEP", "SES-1").
+        }
+        IF fsm_phase = "ST_SECO_SETTLE" {
+            RETURN LIST("ORBIT BURN", "SECO", "ORBIT").
+        }
+        IF radar_alt < 91000.0 {
+            RETURN LIST("STAGE SEP", "SES-1", "FAIRING").
+        }
+        RETURN LIST("FAIRING", "ORBIT BURN", "SECO").
+    }
+
+    IF mode_str = "ASCENT-S1" {
+        IF fsm_phase = "ST_PRELAUNCH" {
+            RETURN LIST("STARTUP", "PRELAUNCH", "LIFTOFF").
+        }
+        IF fsm_phase = "ST_ASCENT_VERTICAL" {
+            RETURN LIST("STARTUP", "LIFTOFF", "MAX-Q").
+        }
+        IF fsm_phase = "ST_ASCENT_GRAVITY_TURN" {
+            IF radar_alt < 22000.0 {
+                RETURN LIST("LIFTOFF", "MAX-Q", "MECO").
+            }
+            RETURN LIST("MAX-Q", "ASCENT", "MECO").
+        }
+        IF fsm_phase = "ST_WAIT_STAGING" {
+            RETURN LIST("MECO", "STAGE SEP", "SES-1").
+        }
+        RETURN LIST("STARTUP", "ASCENT", "MECO").
+    }
+
+    // Stage 1 Booster Recovery (ASDS / RTLS)
+    IF fsm_phase = "ST_FLIP" {
+        IF mode_str = "RTLS" { RETURN LIST("STAGE SEP", "FLIP", "BOOSTBACK"). }
+        RETURN LIST("STAGE SEP", "FLIP", "COAST").
+    }
+    IF fsm_phase = "ST_BOOSTBACK" {
+        RETURN LIST("FLIP", "BOOSTBACK", "COAST").
+    }
+    IF fsm_phase = "ST_COAST" {
+        IF mode_str = "RTLS" { RETURN LIST("BOOSTBACK", "COAST", "ENTRY BURN"). }
+        RETURN LIST("FLIP", "COAST", "ENTRY BURN").
+    }
+    IF fsm_phase = "ST_ENTRY_BURN" {
+        RETURN LIST("COAST", "ENTRY BURN", "AERO GLIDE").
+    }
+    IF fsm_phase = "ST_AERO_GLIDE" {
+        RETURN LIST("ENTRY BURN", "AERO GLIDE", "LANDING").
+    }
+    IF fsm_phase = "ST_LANDING_BURN" {
+        RETURN LIST("AERO GLIDE", "LANDING", "TOUCHDOWN").
+    }
+    RETURN LIST("LANDING", "LANDED", "COMPLETE").
+}
+
+FUNCTION detect_s1_engine_lit_count {
+    LOCAL cur_thr IS SHIP:THRUST.
+    IF cur_thr < 40.0 { RETURN 0. }
+    IF cur_thr > 3200.0 { RETURN 9. }
+    IF cur_thr > 1050.0 { RETURN 3. }
+    RETURN 1.
+}
+
+FUNCTION create_flight_hud_gui {
+    PARAMETER header_title IS "FALCON 9 GNC", init_mode IS "ASCENT-S1".
+
+    LOCAL win IS GUI(856).
     sx_apply_skin(win).
-    LOCAL sk IS win:SKIN.
-    SET win:X TO 48.
-    SET win:Y TO 84.
+    SET win:STYLE:NORMAL:BG TO "assets/gui/webcast_bg".
+    SET win:STYLE:ON:BG TO "assets/gui/webcast_bg".
+    sx_set_rect(win:STYLE:PADDING, 12, 12, 10, 10).
+    SET win:X TO 180.
+    SET win:Y TO 520.
 
     LOCAL hud IS LEXICON(
         "WIN", win,
-        "SKIN", sk,
         "MINIMIZED", FALSE,
+        "DRAWER_OPEN", TRUE,
+        "IS_S2_LAYOUT", FALSE,
+        "ENG_STATE", -1,
         "ABORT_REQ", FALSE,
         "LOG_LINES", LIST(),
-        "BAR_MAX_W", 304
+        "CTX_LEVEL", ""
     ).
 
-    // ---- Top Header Row ----
+    // ---- Compact Top Header Strip ----
     LOCAL hdr IS win:ADDHLAYOUT().
-    LOCAL lbl_title IS hdr:ADDLABEL("<b>" + header_title + "</b>").
-    SET lbl_title:STYLE TO sk:GET("SX_TITLE").
-    LOCAL lbl_mode IS hdr:ADDLABEL(init_mode).
-    SET lbl_mode:STYLE TO sk:GET("SX_VAL_CYAN").
-    SET lbl_mode:STYLE:ALIGN TO "RIGHT".
-    LOCAL btn_min IS hdr:ADDBUTTON("_").
-    SET btn_min:STYLE TO sk:GET("SX_BTN_SM").
-    SET btn_min:STYLE:WIDTH TO 24.
+    sx_lbl(hdr, "<b>" + header_title + "</b>", 13, sx_col_white(), "LEFT").
+    LOCAL lbl_mode IS sx_lbl(hdr, init_mode, 12, sx_col_cyan(), "RIGHT").
+    LOCAL btn_drawer IS sx_btn(hdr, "GNC LOG", "DEFAULT", 78, 22, 11).
+    LOCAL btn_min IS sx_btn(hdr, "_", "DEFAULT", 26, 22, 12).
 
-    // ---- Main Body Container (hidden when minimized to pill) ----
-    LOCAL body IS win:ADDVLAYOUT().
+    // ---- Main Webcast Body Container ----
+    LOCAL hud_body IS win:ADDVLAYOUT().
 
-    // Phase + T-GO Banner Card
-    LOCAL phase_card IS body:ADDVBOX().
-    SET phase_card:STYLE TO sk:BOX.
-    LOCAL p_row IS phase_card:ADDHLAYOUT().
-    LOCAL lbl_phase_cap IS p_row:ADDLABEL("PHASE").
-    SET lbl_phase_cap:STYLE TO sk:GET("SX_SECTION").
-    LOCAL lbl_tgo_cap IS p_row:ADDLABEL("T-GO").
-    SET lbl_tgo_cap:STYLE TO sk:GET("SX_SECTION").
-    SET lbl_tgo_cap:STYLE:ALIGN TO "RIGHT".
+    // ========================================================================
+    // SPACEX WIDE WEBCAST TELEMETRY BAR
+    // S1 (5 slots): [ALT] [SPD_L] [CENTER TIMELINE + CLOCK] [MASS] [OCTAWEB]
+    // S2 (3 slots): [ALT]         [CENTER TIMELINE + CLOCK] [SPD_R]
+    // ========================================================================
+    LOCAL bar_row IS hud_body:ADDHLAYOUT().
 
-    LOCAL pv_row IS phase_card:ADDHLAYOUT().
-    LOCAL lbl_phase IS pv_row:ADDLABEL("INIT").
-    SET lbl_phase:STYLE TO sk:GET("SX_VAL_CYAN").
-    SET lbl_phase:STYLE:FONTSIZE TO 13.
-    LOCAL lbl_tgo IS pv_row:ADDLABEL("---").
-    SET lbl_tgo:STYLE TO sk:GET("SX_VAL_LG").
-    SET lbl_tgo:STYLE:ALIGN TO "RIGHT".
+    // Slot 1: Altitude circular gauge (always visible)
+    LOCAL g_alt IS sx_gauge_ring(bar_row, "ALTITUDE", "0.0", "KM").
 
-    // 2x2 Telemetry Grid Card
-    LOCAL grid_card IS body:ADDVBOX().
-    SET grid_card:STYLE TO sk:BOX.
+    // Slot 2: Speed circular gauge (left side for S1 Ascent & S1 Recovery)
+    LOCAL g_spd_l IS sx_gauge_ring(bar_row, "SPEED", "0", "M/S").
 
-    LOCAL g1_cap IS grid_card:ADDHLAYOUT().
-    LOCAL c_alt IS g1_cap:ADDLABEL("ALTITUDE").
-    SET c_alt:STYLE TO sk:GET("SX_SECTION").
-    SET c_alt:STYLE:WIDTH TO 150.
-    LOCAL c_vspd IS g1_cap:ADDLABEL("VERT SPEED").
-    SET c_vspd:STYLE TO sk:GET("SX_SECTION").
+    // Slot 3: Center SpaceX Timeline + Mission Clock (380 px)
+    LOCAL ctr_col IS bar_row:ADDVLAYOUT().
+    SET ctr_col:STYLE:WIDTH TO 380.
+    sx_set_rect(ctr_col:STYLE:PADDING, 6, 6, 6, 2).
 
-    LOCAL g1_val IS grid_card:ADDHLAYOUT().
-    LOCAL v_alt IS g1_val:ADDLABEL("0 m").
-    SET v_alt:STYLE TO sk:GET("SX_VAL_LG").
-    SET v_alt:STYLE:WIDTH TO 150.
-    LOCAL v_vspd IS g1_val:ADDLABEL("0.0 m/s").
-    SET v_vspd:STYLE TO sk:GET("SX_VAL_LG").
+    // 3-node timeline labels: PREV | CURRENT | NEXT
+    LOCAL tl_lbls IS ctr_col:ADDHLAYOUT().
+    LOCAL lbl_tl_prev IS sx_lbl(tl_lbls, "STARTUP", 11, sx_col_muted(), "LEFT", 112).
+    LOCAL lbl_tl_cur  IS sx_lbl(tl_lbls, "<b>PRELAUNCH</b>", 13, sx_col_white(), "CENTER", 142).
+    LOCAL lbl_tl_next IS sx_lbl(tl_lbls, "LIFTOFF", 11, sx_col_muted(), "RIGHT", 112).
 
-    LOCAL g2_cap IS grid_card:ADDHLAYOUT().
-    LOCAL c_hspd IS g2_cap:ADDLABEL("HORIZ SPEED").
-    SET c_hspd:STYLE TO sk:GET("SX_SECTION").
-    SET c_hspd:STYLE:WIDTH TO 150.
-    LOCAL c_prop IS g2_cap:ADDLABEL("PROPELLANT").
-    SET c_prop:STYLE TO sk:GET("SX_SECTION").
+    // Thin SpaceX horizontal timeline hairline with center marker dot
+    LOCAL tl_line IS ctr_col:ADDHLAYOUT().
+    LOCAL l_trk1 IS tl_line:ADDLABEL("").
+    SET l_trk1:STYLE:NORMAL:BG TO "assets/gui/timeline_line".
+    SET l_trk1:STYLE:HEIGHT TO 6.
+    SET l_trk1:STYLE:WIDTH TO 168.
+    sx_set_rect(l_trk1:STYLE:MARGIN, 0, 0, 4, 2).
+    LOCAL l_dot IS sx_lbl(tl_line, "<color=#00B4FF><b>O</b></color>", 10, sx_col_cyan(), "CENTER", 20).
+    sx_set_rect(l_dot:STYLE:MARGIN, 0, 0, 0, 0).
+    LOCAL l_trk2 IS tl_line:ADDLABEL("").
+    SET l_trk2:STYLE:NORMAL:BG TO "assets/gui/timeline_line".
+    SET l_trk2:STYLE:HEIGHT TO 6.
+    SET l_trk2:STYLE:WIDTH TO 168.
+    sx_set_rect(l_trk2:STYLE:MARGIN, 0, 0, 4, 2).
 
-    LOCAL g2_val IS grid_card:ADDHLAYOUT().
-    LOCAL v_hspd IS g2_val:ADDLABEL("0.0 m/s").
-    SET v_hspd:STYLE TO sk:GET("SX_VAL_LG").
-    SET v_hspd:STYLE:WIDTH TO 150.
-    LOCAL v_prop IS g2_val:ADDLABEL("0.0 t").
-    SET v_prop:STYLE TO sk:GET("SX_VAL_LG").
+    // Big SpaceX Mission Clock (T+ 00:00:00)
+    LOCAL lbl_clock IS sx_lbl(ctr_col, "<b>T+ 00:00:00</b>", 24, sx_col_white(), "CENTER").
+    sx_set_rect(lbl_clock:STYLE:MARGIN, 0, 0, 2, 0).
 
-    // Throttle Bar
-    LOCAL th_row IS grid_card:ADDHLAYOUT().
-    LOCAL c_thr IS th_row:ADDLABEL("THROTTLE").
-    SET c_thr:STYLE TO sk:GET("SX_SECTION").
-    LOCAL v_thr IS th_row:ADDLABEL("0 %").
-    SET v_thr:STYLE TO sk:GET("SX_VAL_MD").
-    SET v_thr:STYLE:ALIGN TO "RIGHT".
+    // Subtitle: Stage / Recovery Mode + T-GO countdown
+    LOCAL lbl_sub IS sx_lbl(ctr_col, "STAGE 1  |  T-GO ---", 12, sx_col_muted(), "CENTER").
+    sx_set_rect(lbl_sub:STYLE:MARGIN, 0, 0, 0, 0).
 
-    LOCAL thr_track IS grid_card:ADDHBOX().
-    SET thr_track:STYLE TO sk:GET("SX_BAR_TRACK").
-    LOCAL thr_fill IS thr_track:ADDLABEL("").
-    SET thr_fill:STYLE TO sk:GET("SX_BAR_CYAN").
-    SET thr_fill:STYLE:WIDTH TO 2.
+    // Slot 4A (S2 only): Speed circular gauge on right side for clean [ALT]-[STATUS]-[SPD]
+    LOCAL g_spd_r IS sx_gauge_ring(bar_row, "SPEED", "0", "M/S").
+    g_spd_r["BOX"]:HIDE().
+
+    // Slot 4B (S1 only): Mass circular gauge ("重量窗")
+    LOCAL g_mass IS sx_gauge_ring(bar_row, "MASS", "0", "T").
+
+    // Slot 5 (S1 only): 9-Engine Octaweb live cluster icon (4 states: 0/1/3/9)
+    LOCAL ico_eng IS sx_octaweb_widget(bar_row).
+
+    // ========================================================================
+    // COLLAPSIBLE GNC CONSOLE DRAWER (FSM telemetry + throttle + event log)
+    // ========================================================================
+    LOCAL drawer IS hud_body:ADDVLAYOUT().
+
+    // Compact horizontal GNC telemetry strip + throttle bar
+    LOCAL gnc_card IS drawer:ADDVBOX().
+    LOCAL gnc_row IS gnc_card:ADDHLAYOUT().
+    LOCAL lbl_fsm   IS sx_lbl(gnc_row, "FSM: INIT", 12, sx_col_cyan(), "LEFT", 158).
+    LOCAL lbl_vspd  IS sx_lbl(gnc_row, "V: 0.0 m/s", 12, sx_col_white(), "LEFT", 106).
+    LOCAL lbl_hspd  IS sx_lbl(gnc_row, "H: 0.0 m/s", 12, sx_col_white(), "LEFT", 108).
+    LOCAL lbl_prop  IS sx_lbl(gnc_row, "PROP: 0.0 t", 12, sx_col_white(), "LEFT", 104).
+    LOCAL lbl_thr   IS sx_lbl(gnc_row, "THR: 0%", 12, sx_col_white(), "RIGHT").
+
+    LOCAL thr_fill IS sx_bar_track(gnc_card).
 
     // Smart Context Banner (staging prompt / live orbit / landing miss)
-    LOCAL ctx_box IS body:ADDVBOX().
-    SET ctx_box:STYLE TO sk:GET("SX_BADGE_GO").
-    LOCAL lbl_ctx IS ctx_box:ADDLABEL("SYSTEM NOMINAL").
-    SET lbl_ctx:STYLE TO sk:GET("SX_VAL_MD").
-    SET lbl_ctx:STYLE:FONTSIZE TO 11.
+    LOCAL ctx_box IS sx_badge_box(drawer, "GO").
+    LOCAL lbl_ctx IS sx_lbl(ctx_box, "SYSTEM NOMINAL", 12, sx_col_white(), "LEFT", 0, TRUE).
     ctx_box:HIDE().
 
-    // Compact 5-Line Event Console
-    LOCAL log_box IS body:ADDVBOX().
-    SET log_box:STYLE TO sk:GET("SX_LOG_BOX").
-    LOCAL lbl_log IS log_box:ADDLABEL("Ready.").
-    SET lbl_log:STYLE TO sk:GET("SX_LOG_TEXT").
+    // Event Console + Compact Abort Button side-by-side
+    LOCAL bot_row IS drawer:ADDHLAYOUT().
+    LOCAL log_box IS sx_log_box(bot_row).
+    LOCAL lbl_log IS sx_lbl(log_box, "Ready.", 12, RGBA(0.78, 0.85, 0.92, 1.0), "LEFT", 0, TRUE).
     SET lbl_log:STYLE:HEIGHT TO 78.
 
-    // Bottom Action Row
-    LOCAL foot IS body:ADDHLAYOUT().
-    LOCAL btn_abort IS foot:ADDBUTTON("ABORT / RELEASE LOCKS").
-    SET btn_abort:STYLE TO sk:GET("SX_BTN_DANGER").
+    LOCAL act_col IS bot_row:ADDVLAYOUT().
+    SET act_col:STYLE:WIDTH TO 128.
+    sx_set_rect(act_col:STYLE:PADDING, 6, 0, 4, 0).
+    LOCAL btn_abort IS sx_btn(act_col, "ABORT", "DANGER", 120, 34, 12).
+    LOCAL lbl_abort_hint IS sx_lbl(act_col, "Release all" + CHAR(10) + "flight locks", 10, sx_col_muted(), "CENTER", 120).
 
     // Minimized Pill Summary (shown only when minimized)
-    LOCAL pill_lbl IS win:ADDLABEL("INIT | 0 m | T-GO ---").
-    SET pill_lbl:STYLE TO sk:GET("SX_MUTED").
-    SET pill_lbl:STYLE:FONTSIZE TO 11.
+    LOCAL pill_lbl IS sx_lbl(win, "T+ 00:00:00 | INIT | 0.0 km", 13, sx_col_white(), "LEFT").
     pill_lbl:HIDE().
 
-    // Wire Callbacks
+    // ---- Layout Width Helper ----
+    LOCAL apply_window_width IS {
+        IF hud["MINIMIZED"] {
+            SET win:STYLE:WIDTH TO 340.
+        } ELSE IF hud["IS_S2_LAYOUT"] {
+            SET win:STYLE:WIDTH TO 636.
+        } ELSE {
+            SET win:STYLE:WIDTH TO 856.
+        }
+    }.
+
+    // ---- Wire Callbacks ----
+    SET btn_drawer:ONCLICK TO {
+        SET hud["DRAWER_OPEN"] TO NOT hud["DRAWER_OPEN"].
+        IF hud["DRAWER_OPEN"] {
+            drawer:SHOW().
+            SET btn_drawer:TEXT TO "HIDE LOG".
+        } ELSE {
+            drawer:HIDE().
+            SET btn_drawer:TEXT TO "GNC LOG".
+        }
+    }.
+    SET btn_drawer:TEXT TO "HIDE LOG".
+
     SET btn_min:ONCLICK TO {
         SET hud["MINIMIZED"] TO NOT hud["MINIMIZED"].
         IF hud["MINIMIZED"] {
-            body:HIDE().
+            hud_body:HIDE().
             pill_lbl:SHOW().
             SET btn_min:TEXT TO "+".
-            SET win:STYLE:WIDTH TO 250.
         } ELSE {
             pill_lbl:HIDE().
-            body:SHOW().
+            hud_body:SHOW().
             SET btn_min:TEXT TO "_".
-            SET win:STYLE:WIDTH TO 344.
         }
+        apply_window_width().
     }.
 
     SET btn_abort:ONCLICK TO {
         SET hud["ABORT_REQ"] TO TRUE.
     }.
 
-    SET hud["BODY"] TO body.
+    SET hud["BODY"] TO hud_body.
+    SET hud["DRAWER"] TO drawer.
     SET hud["PILL_LBL"] TO pill_lbl.
     SET hud["LBL_MODE"] TO lbl_mode.
-    SET hud["LBL_PHASE"] TO lbl_phase.
-    SET hud["LBL_TGO"] TO lbl_tgo.
-    SET hud["LBL_ALT"] TO v_alt.
-    SET hud["LBL_VSPD"] TO v_vspd.
-    SET hud["LBL_HSPD"] TO v_hspd.
-    SET hud["LBL_PROP_CAP"] TO c_prop.
-    SET hud["LBL_PROP"] TO v_prop.
-    SET hud["LBL_THR"] TO v_thr.
+    SET hud["G_ALT"] TO g_alt.
+    SET hud["G_SPD_L"] TO g_spd_l.
+    SET hud["G_SPD_R"] TO g_spd_r.
+    SET hud["G_MASS"] TO g_mass.
+    SET hud["ICO_ENG"] TO ico_eng.
+    SET hud["LBL_TL_PREV"] TO lbl_tl_prev.
+    SET hud["LBL_TL_CUR"] TO lbl_tl_cur.
+    SET hud["LBL_TL_NEXT"] TO lbl_tl_next.
+    SET hud["LBL_CLOCK"] TO lbl_clock.
+    SET hud["LBL_SUB"] TO lbl_sub.
+    SET hud["LBL_FSM"] TO lbl_fsm.
+    SET hud["LBL_VSPD"] TO lbl_vspd.
+    SET hud["LBL_HSPD"] TO lbl_hspd.
+    SET hud["LBL_PROP"] TO lbl_prop.
+    SET hud["LBL_THR"] TO lbl_thr.
     SET hud["THR_FILL"] TO thr_fill.
     SET hud["CTX_BOX"] TO ctx_box.
     SET hud["LBL_CTX"] TO lbl_ctx.
     SET hud["LBL_LOG"] TO lbl_log.
-    SET hud["CTX_LEVEL"] TO "".
 
     SET ACTIVE_HUD_GUI TO hud.
     win:SHOW().
@@ -177,6 +298,8 @@ FUNCTION create_flight_hud_gui {
 FUNCTION push_flight_hud_log {
     PARAMETER hud, tag, msg_text, level IS "INFO".
 
+    IF msg_text:CONTAINS("==========") { RETURN. }
+
     LOCAL lines IS hud["LOG_LINES"].
     LOCAL prefix IS "<color=#4DA8FF>[" + tag + "]</color> ".
     IF level = "WARN" {
@@ -185,16 +308,16 @@ FUNCTION push_flight_hud_log {
         SET prefix TO "<color=#E83F5B>[" + tag + "]</color> ".
     }
     lines:ADD(prefix + msg_text).
-    UNTIL lines:LENGTH <= 5 {
+    UNTIL lines:LENGTH <= 4 {
         lines:REMOVE(0).
     }
 
     LOCAL joined IS "".
-    LOCAL i IS 0.
-    UNTIL i >= lines:LENGTH {
-        IF i > 0 { SET joined TO joined + CHAR(10). }
-        SET joined TO joined + lines[i].
-        SET i TO i + 1.
+    LOCAL idx IS 0.
+    UNTIL idx >= lines:LENGTH {
+        IF idx > 0 { SET joined TO joined + CHAR(10). }
+        SET joined TO joined + lines[idx].
+        SET idx TO idx + 1.
     }
     SET hud["LBL_LOG"]:TEXT TO joined.
 }
@@ -202,52 +325,122 @@ FUNCTION push_flight_hud_log {
 FUNCTION update_flight_hud_gui {
     PARAMETER hud, fsm_phase, mode_str, radar_alt, vert_speed, horiz_speed, throt_val, prop_left, t_go_val, ctx_text IS "", ctx_level IS "NONE".
 
-    LOCAL alt_str IS ROUND(radar_alt, 0) + " m".
-    IF radar_alt >= 10000.0 {
-        SET alt_str TO ROUND(radar_alt / 1000.0, 2) + " km".
+    // 1. Auto-switch between S1 5-panel bar and S2 3-panel symmetrical bar
+    LOCAL want_s2 IS (mode_str = "UPEG-S2").
+    IF want_s2 <> hud["IS_S2_LAYOUT"] {
+        SET hud["IS_S2_LAYOUT"] TO want_s2.
+        IF want_s2 {
+            hud["G_SPD_L"]["BOX"]:HIDE().
+            hud["G_MASS"]["BOX"]:HIDE().
+            hud["ICO_ENG"]:HIDE().
+            hud["G_SPD_R"]["BOX"]:SHOW().
+            IF NOT hud["MINIMIZED"] { SET hud["WIN"]:STYLE:WIDTH TO 636. }
+        } ELSE {
+            hud["G_SPD_R"]["BOX"]:HIDE().
+            hud["G_SPD_L"]["BOX"]:SHOW().
+            hud["G_MASS"]["BOX"]:SHOW().
+            hud["ICO_ENG"]:SHOW().
+            IF NOT hud["MINIMIZED"] { SET hud["WIN"]:STYLE:WIDTH TO 856. }
+        }
     }
-    LOCAL tgo_str IS ROUND(MAX(0.0, t_go_val), 1) + " s".
+
+    LOCAL clk_str IS format_mission_clock(MISSIONTIME).
     LOCAL phase_short IS fsm_phase:REPLACE("ST_", "").
 
+    // Format Altitude for SpaceX ring
+    LOCAL alt_num IS "0".
+    LOCAL alt_unit IS "M".
+    IF radar_alt < 1000.0 {
+        SET alt_num TO "" + ROUND(MAX(0.0, radar_alt), 0).
+        SET alt_unit TO "M".
+    } ELSE IF radar_alt < 100000.0 {
+        SET alt_num TO "" + ROUND(radar_alt / 1000.0, 1).
+        SET alt_unit TO "KM".
+    } ELSE {
+        SET alt_num TO "" + ROUND(radar_alt / 1000.0, 0).
+        SET alt_unit TO "KM".
+    }
+
+    // Minimized Pill Mode
     IF hud["MINIMIZED"] {
-        SET hud["PILL_LBL"]:TEXT TO phase_short + " | " + alt_str + " | T-" + tgo_str.
+        SET hud["PILL_LBL"]:TEXT TO clk_str + "  |  " + phase_short + "  |  " + alt_num + " " + alt_unit.
         RETURN.
     }
 
+    // 2. Speed for SpaceX ring (Orbital speed on S2, Surface speed on S1)
+    LOCAL spd_val IS SHIP:VELOCITY:SURFACE:MAG.
+    IF want_s2 { SET spd_val TO SHIP:VELOCITY:ORBIT:MAG. }
+    LOCAL spd_str IS "" + ROUND(spd_val, 0).
+
+    // 3. Update Circular Gauges
     SET hud["LBL_MODE"]:TEXT TO mode_str.
-    SET hud["LBL_PHASE"]:TEXT TO phase_short.
-    SET hud["LBL_TGO"]:TEXT TO tgo_str.
-    SET hud["LBL_ALT"]:TEXT TO alt_str.
-    SET hud["LBL_VSPD"]:TEXT TO ROUND(vert_speed, 1) + " m/s".
-    SET hud["LBL_HSPD"]:TEXT TO ROUND(horiz_speed, 1) + " m/s".
+    SET hud["G_ALT"]["VAL"]:TEXT TO "<b>" + alt_num + "</b>".
+    SET hud["G_ALT"]["UNIT"]:TEXT TO alt_unit.
 
-    IF mode_str = "UPEG-S2" {
-        SET hud["LBL_PROP_CAP"]:TEXT TO "STACK MASS".
+    IF want_s2 {
+        SET hud["G_SPD_R"]["VAL"]:TEXT TO "<b>" + spd_str + "</b>".
     } ELSE {
-        SET hud["LBL_PROP_CAP"]:TEXT TO "PROPELLANT".
-    }
-    SET hud["LBL_PROP"]:TEXT TO ROUND(prop_left, 1) + " t".
+        SET hud["G_SPD_L"]["VAL"]:TEXT TO "<b>" + spd_str + "</b>".
+        LOCAL m_cur IS SHIP:MASS.
+        LOCAL m_str IS "" + ROUND(m_cur, 1).
+        IF m_cur >= 100.0 { SET m_str TO "" + ROUND(m_cur, 0). }
+        SET hud["G_MASS"]["VAL"]:TEXT TO "<b>" + m_str + "</b>".
 
-    LOCAL thr_clamped IS clamp(throt_val, 0.0, 1.0).
-    SET hud["LBL_THR"]:TEXT TO ROUND(thr_clamped * 100.0, 0) + " %".
-    LOCAL fill_w IS MAX(2, ROUND(hud["BAR_MAX_W"] * thr_clamped, 0)).
-    SET hud["THR_FILL"]:STYLE:WIDTH TO fill_w.
-
-    IF ctx_text:LENGTH > 0 AND ctx_level <> "NONE" {
-        IF hud["CTX_LEVEL"] <> ctx_level {
-            SET hud["CTX_LEVEL"] TO ctx_level.
-            IF ctx_level = "WARN" {
-                SET hud["CTX_BOX"]:STYLE TO hud["SKIN"]:GET("SX_BADGE_WARN").
-            } ELSE IF ctx_level = "NOGO" {
-                SET hud["CTX_BOX"]:STYLE TO hud["SKIN"]:GET("SX_BADGE_NOGO").
+        // Live 4-state Octaweb 9-engine cluster icon (0 / 1 / 3 / 9)
+        LOCAL lit_n IS detect_s1_engine_lit_count().
+        IF lit_n <> hud["ENG_STATE"] {
+            SET hud["ENG_STATE"] TO lit_n.
+            IF lit_n = 9 {
+                SET hud["ICO_ENG"]:STYLE:NORMAL:BG TO "assets/gui/eng_9".
+            } ELSE IF lit_n = 3 {
+                SET hud["ICO_ENG"]:STYLE:NORMAL:BG TO "assets/gui/eng_3".
+            } ELSE IF lit_n = 1 {
+                SET hud["ICO_ENG"]:STYLE:NORMAL:BG TO "assets/gui/eng_1".
             } ELSE {
-                SET hud["CTX_BOX"]:STYLE TO hud["SKIN"]:GET("SX_BADGE_GO").
+                SET hud["ICO_ENG"]:STYLE:NORMAL:BG TO "assets/gui/eng_0".
             }
         }
-        SET hud["LBL_CTX"]:TEXT TO ctx_text.
-        hud["CTX_BOX"]:SHOW().
-    } ELSE {
-        hud["CTX_BOX"]:HIDE().
+    }
+
+    // 4. Update Center SpaceX Timeline & Mission Clock
+    LOCAL tl IS resolve_spacex_timeline(fsm_phase, mode_str, radar_alt).
+    SET hud["LBL_TL_PREV"]:TEXT TO tl[0].
+    SET hud["LBL_TL_CUR"]:TEXT TO "<b>" + tl[1] + "</b>".
+    SET hud["LBL_TL_NEXT"]:TEXT TO tl[2].
+    SET hud["LBL_CLOCK"]:TEXT TO "<b>" + clk_str + "</b>".
+
+    LOCAL stage_tag IS "STAGE 1".
+    IF want_s2 { SET stage_tag TO "STAGE 2". }
+    ELSE IF mode_str = "ASDS" OR mode_str = "RTLS" { SET stage_tag TO "BOOSTER " + mode_str. }
+    SET hud["LBL_SUB"]:TEXT TO stage_tag + "   |   T-GO " + ROUND(MAX(0.0, t_go_val), 1) + " s".
+
+    // 5. Update Collapsible GNC Console Drawer (only when open!)
+    IF hud["DRAWER_OPEN"] {
+        SET hud["LBL_FSM"]:TEXT TO "FSM: " + phase_short.
+        SET hud["LBL_VSPD"]:TEXT TO "V: " + ROUND(vert_speed, 1) + " m/s".
+        SET hud["LBL_HSPD"]:TEXT TO "H: " + ROUND(horiz_speed, 1) + " m/s".
+        IF want_s2 {
+            SET hud["LBL_PROP"]:TEXT TO "MASS: " + ROUND(prop_left, 1) + " t".
+        } ELSE {
+            SET hud["LBL_PROP"]:TEXT TO "PROP: " + ROUND(prop_left, 1) + " t".
+        }
+
+        LOCAL thr_clamped IS clamp(throt_val, 0.0, 1.0).
+        SET hud["LBL_THR"]:TEXT TO "THR: " + ROUND(thr_clamped * 100.0, 0) + "%".
+        LOCAL max_bar_w IS 798.
+        IF want_s2 { SET max_bar_w TO 578. }
+        SET hud["THR_FILL"]:STYLE:WIDTH TO MAX(2, ROUND(max_bar_w * thr_clamped, 0)).
+
+        IF ctx_text:LENGTH > 0 AND ctx_level <> "NONE" {
+            IF hud["CTX_LEVEL"] <> ctx_level {
+                SET hud["CTX_LEVEL"] TO ctx_level.
+                sx_set_badge_kind(hud["CTX_BOX"], ctx_level).
+            }
+            SET hud["LBL_CTX"]:TEXT TO ctx_text.
+            hud["CTX_BOX"]:SHOW().
+        } ELSE {
+            hud["CTX_BOX"]:HIDE().
+        }
     }
 }
 
