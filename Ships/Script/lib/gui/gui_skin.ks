@@ -1,7 +1,7 @@
 // ============================================================================
-// SpaceX Minimalist 9-Slice GUI Skin (gui_skin.ks) v2.0.1
+// Dark Minimalist GUI Skin (gui_skin.ks) v2.0.1
 // ----------------------------------------------------------------------------
-// Matte-obsidian, 1px hairline dark theme using 9-slice PNGs in 0:/assets/gui/.
+// Matte-obsidian, 1px hairline dark theme using PNG textures in 0:/assets/gui/.
 // IMPORTANT kOS RULE: Never mutate :WIDTH/:ALIGN/:HEIGHT on shared SKIN styles;
 // use per-widget styler helpers below so every widget owns an independent STYLE.
 // ============================================================================
@@ -244,7 +244,7 @@ FUNCTION sx_bar_track {
     RETURN fill.
 }
 
-// SpaceX 104x104 circular arc telemetry gauge (caption / big value / unit)
+// 104x104 circular arc telemetry gauge (caption / big value / unit)
 FUNCTION sx_gauge_ring {
     PARAMETER parent, cap_txt, init_val, unit_txt.
     LOCAL ring IS parent:ADDVBOX().
@@ -265,7 +265,7 @@ FUNCTION sx_gauge_ring {
     RETURN LEXICON("BOX", ring, "CAP", l_cap, "VAL", l_val, "UNIT", l_uni).
 }
 
-// SpaceX 104x104 9-Engine Octaweb status icon (swaps eng_0 / eng_1 / eng_3 / eng_9)
+// 104x104 9-Engine Octaweb status icon (swaps eng_0 / eng_1 / eng_3 / eng_9)
 FUNCTION sx_octaweb_widget {
     PARAMETER parent.
     LOCAL ico IS parent:ADDLABEL("").

@@ -6,10 +6,10 @@
 //     RUN falcongnc.
 //
 // Auto-detects flight context:
-//   * Stationary on launchpad -> Opens SpaceX Mission Control & Preflight GUI
-//     (configure orbit, ASDS/RTLS recovery, run 3D-RK4 estimate, and launch).
+//   * Stationary on launchpad -> Opens Mission Control & Preflight GUI
+//     (configure orbit, ASDS/RTLS recovery, run RK4 predictor, and launch).
 //   * In flight (e.g. FMRS switch to Stage 1 booster) -> Immediately enters
-//     recovery guidance with the compact SpaceX Flight Telemetry HUD.
+//     recovery guidance with the Recovery Telemetry HUD.
 // ============================================================================
 
 RUNONCEPATH("0:/vessels/tundra_f9_profile.ks").

@@ -1,5 +1,5 @@
 // ============================================================================
-// Pre-flight 3D-RK4 Digital Twin & ASDS Placement Engine (asds_calculator.ks)
+// Pre-flight RK4 Trajectory Predictor & ASDS Placement Engine (asds_calculator.ks)
 // ----------------------------------------------------------------------------
 // Shares aero_atmo.ks physics with predictor_rk4.ks:
 //   * Vehicle topology inspection (strips launch clamps, splits S1 & S2 mass)
@@ -311,7 +311,7 @@ FUNCTION simulate_ascent_to_meco_rk4 {
     ).
 }
 
-// End-to-end digital twin: ascent RK4 + window-centered descent RK4 + envelope checks
+// End-to-end RK4 predictor: ascent RK4 + window-centered descent RK4 + envelope checks
 FUNCTION run_preflight_asds_digital_twin {
     PARAMETER asc_cfg, rec_cfg, drag_scale IS 1.0, cn_alpha IS 2.5.
 

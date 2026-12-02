@@ -1,12 +1,12 @@
 // ============================================================================
-// SpaceX Webcast Telemetry Bar + GNC Console Drawer (flight_hud_gui.ks) v2.0.2
+// Flight & Recovery Telemetry HUD + Event Log Drawer (flight_hud_gui.ks) v2.0.2
 // ----------------------------------------------------------------------------
-// Wide webcast bar:
+// Telemetry bar layout:
 //   * Stage 1 Ascent & Recovery (856 px):
 //       [ALTITUDE ring] [SPEED ring] [PREV - CUR - NEXT / T+ Clock] [MASS ring] [9-ENG OCTAWEB]
 //   * Stage 2 Orbital Insertion (636 px, symmetrical):
 //       [ALTITUDE ring] [PREV - CUR - NEXT / T+ Clock] [SPEED ring]
-// Below the webcast bar sits a collapsible GNC Console Drawer showing detailed
+// Below the telemetry bar sits a collapsible GNC Console Drawer showing detailed
 // FSM phase, V-SPD / H-SPD / PROP / T-GO, throttle bar, context badge, and
 // 4-line color-coded event log.
 // ============================================================================

@@ -1,9 +1,9 @@
 // ============================================================================
-// SpaceX Launchpad Mission Control & Preflight GUI (mission_gui.ks) v2.0.1
+// Launchpad Mission Control & Preflight GUI (mission_gui.ks) v2.0.1
 // ----------------------------------------------------------------------------
-// 500 px pure-English 9-slice SpaceX UI for configuring target orbit, recovery
-// mode (ASDS / RTLS + LZ.txt presets), running the 3D-RK4 digital twin,
-// inspecting GO/NO-GO envelopes, and launching ascent.ks seamlessly.
+// 500 px dark UI for configuring target orbit, recovery mode (ASDS / RTLS +
+// LZ.txt presets), running the pre-flight RK4 trajectory predictor, inspecting
+// GO/NO-GO checks, and launching ascent.ks directly.
 // ============================================================================
 
 RUNONCEPATH("0:/lib/gui/gui_skin.ks").
@@ -169,12 +169,12 @@ FUNCTION run_mission_setup_gui {
     LOCAL btn_launch1 IS sx_btn(act_cfg, "LAUNCH MISSION", "DEFAULT", 0, 36, 13).
 
     // ========================================================================
-    // PAGE 2: PREFLIGHT DIGITAL TWIN RESULTS & GO/NO-GO BOARD
+    // PAGE 2: PREFLIGHT PREDICTION RESULTS & GO/NO-GO BOARD
     // ========================================================================
     LOCAL pg_pre IS pages:ADDVLAYOUT().
 
     LOCAL pre_meco_card IS pg_pre:ADDVBOX().
-    sx_lbl(pre_meco_card, "DIGITAL TWIN PREDICTION", 11, sx_col_label(), "LEFT").
+    sx_lbl(pre_meco_card, "TRAJECTORY PREDICTION", 11, sx_col_label(), "LEFT").
     LOCAL lbl_pre_meco IS sx_lbl(pre_meco_card, "Run Estimate to compute trajectory & ASDS.", 13, sx_col_white(), "LEFT", 0, TRUE).
     LOCAL lbl_pre_eb IS sx_lbl(pre_meco_card, "", 13, sx_col_muted(), "LEFT", 0, TRUE).
 
@@ -345,7 +345,7 @@ FUNCTION run_mission_setup_gui {
         IF state["EST_REQ"] {
             SET state["EST_REQ"] TO FALSE.
             IF apply_and_save_inputs() {
-                SET lbl_status:TEXT TO "<color=#00A3FF>Running 3D-RK4 Digital Twin...</color>".
+                SET lbl_status:TEXT TO "<color=#00A3FF>Running RK4 Trajectory Predictor...</color>".
                 WAIT 0.02.
                 LOCAL old_ipu IS CONFIG:IPU.
                 SET CONFIG:IPU TO 2000.

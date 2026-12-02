@@ -12,7 +12,7 @@ PRINT "--------------------------------------------------".
 PRINT " [BOOT] Falcon 9 GNC Suite v2.0 - READY          ".
 PRINT " Target: Tundra Exploration Ghidorah 9 (RO/FAR)  ".
 PRINT "--------------------------------------------------".
-PRINT " Unified SpaceX GUI Entry (SWITCH TO 0.)         ".
+PRINT " Unified Mission GUI Entry (SWITCH TO 0.)        ".
 PRINT "   > RUN falcongnc.  (Pad Setup OR S1 Recovery)  ".
 PRINT "--------------------------------------------------".
 PRINT " Direct CLI Entrypoints (still supported):       ".
