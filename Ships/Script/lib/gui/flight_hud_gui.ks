@@ -345,7 +345,7 @@ FUNCTION update_flight_hud_gui {
     }
 
     LOCAL clk_str IS format_mission_clock(MISSIONTIME).
-    LOCAL phase_short IS fsm_phase:REPLACE("ST_", "").
+    LOCAL phase_short IS fsm_phase:REPLACE("ST_", ""):REPLACE("ASCENT_GRAVITY_TURN", "GRAVITY_TURN").
 
     // Format Altitude for SpaceX ring
     LOCAL alt_num IS "0".

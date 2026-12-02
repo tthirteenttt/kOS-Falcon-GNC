@@ -12,7 +12,7 @@ nav_order: 1
 | :--- | :--- |
 | **Kerbal Space Program** | `1.12.x` (tested on `1.12.5`) |
 | **ModuleManager** | `>= 4.2.0` |
-| **kOS (Kerbal Operating System)** | `>= 1.4.0` |
+| **kOS (Kerbal Operating System)** | `>= 1.4.0` (tested on `1.6.0.1`) |
 | **Real Solar System (RSS)** or **Sol** | [RSS Forum Thread](https://forum.kerbalspaceprogram.com/topic/177216-112-real-solar-system/) · [Sol Forum Thread](https://forum.kerbalspaceprogram.com/topic/229428-112x-sol-a-modern-recreation-of-our-home-system-at-real-quarter-and-stock-scale/) |
 | **Realism Overhaul (RO)** | [GitHub](https://github.com/KSP-RO/RealismOverhaul) (plus all RO dependencies) |
 | **Ferram Aerospace Research Continued (FAR)** | [Forum Thread](https://forum.kerbalspaceprogram.com/topic/179445-18-112-ferram-aerospace-research-continued-v01605-mader-030422/) |
@@ -29,15 +29,15 @@ nav_order: 1
 
 ---
 
-## Option 1: Manual Installation (Current)
+## Option 1: Manual Installation
 
 Download the latest `kOS-Falcon-GNC-v*.zip` from [GitHub Releases](https://github.com/tthirteenttt/kOS-Falcon-GNC/releases) and copy the files into your KSP directory:
 
 1. Copy `GameData/kOS-Falcon-GNC/` into `<KSP_ROOT>/GameData/`.
-2. Copy everything inside `Ships/Script/` into `<KSP_ROOT>/Ships/Script/` (kOS Archive `0:/`).
-3. Copy `Ships/VAB/Falcon9forRecovery.craft` into `<KSP_ROOT>/saves/<YourSave>/Ships/VAB/`.
+2. Copy everything inside `Ships/Script/` (including `assets/gui/` 9-slice PNGs and `config/LZ.txt`) into `<KSP_ROOT>/Ships/Script/` (kOS Archive `0:/`).
+3. Copy `Ships/VAB/Falcon9ForRecoveryupdate.craft` into `<KSP_ROOT>/saves/<YourSave>/Ships/VAB/`.
 
-### Upgrading from v1.1.0 or Legacy Manual RO Packs
+### Upgrading from v1.x or Legacy Manual RO Packs
 
 If you previously installed v1.1.0 or manual third-party Tundra/KRE RO files, remove those old folders before launching KSP so the standalone `GameData/kOS-Falcon-GNC/` patches load cleanly:
 - Delete `GameData/RealismOverhaul/RO_SuggestedMods/TundraMods/` (if present)
@@ -50,7 +50,4 @@ If you previously installed v1.1.0 or manual third-party Tundra/KRE RO files, re
 
 ## Option 2: Install via CKAN *(Pending Maintainer Approval — Not Yet Available)*
 
-The NetKAN pull request for **`kOS-Falcon-GNC`** has been submitted to `KSP-CKAN/NetKAN` and is currently awaiting maintainer review. Once approved and indexed, CKAN will install:
-- `GameData/kOS-Falcon-GNC/` (RO / FAR / Waterfall patches & MIT decals)
-- `Ships/Script/` (kOS scripts)
-- `Ships/VAB/Falcon9forRecovery.craft` (example Falcon 9 Block 5 craft)
+The NetKAN pull request for **`kOS-Falcon-GNC`** has been submitted to `KSP-CKAN/NetKAN` and is currently awaiting maintainer review. Once indexed, CKAN will install `GameData/kOS-Falcon-GNC/`, `Ships/Script/`, and the example Falcon 9 craft automatically.
