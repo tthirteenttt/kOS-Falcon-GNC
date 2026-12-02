@@ -170,6 +170,8 @@ FUNCTION init_upeg {
         "t_go", 320.0,
         "prev_steer", SHIP:FACING:VECTOR,
         "last_u_r", 0.30,
+        "term_locked", FALSE,
+        "term_lock_vec", SHIP:FACING:VECTOR,
         "cutoff", FALSE,
         "cutoff_reason", ""
     ).
@@ -196,10 +198,9 @@ FUNCTION step_upeg_guidance {
         IF ABS(SHIP:GEOPOSITION:LAT) < (max_lat - 2.0) {
             SET h_unit TO compute_clairaut_plane_normal(r_unit, v_vec, inc_tgt, h_unit).
             SET upeg_state["h_unit"] TO h_unit.
-        } ELSE {
-            SET h_unit TO safe_normalize(vxcl(r_unit, h_unit), current_plane_normal()).
-            SET upeg_state["h_unit"] TO h_unit.
         }
+        // Above (max_lat - 2 deg), keep h_unit inertially locked; VCRS(h_unit, r_unit)
+        // below already constructs the exact horizontal downrange axis without plane drift.
     } ELSE {
         // Refresh equinox-anchored inertial plane every tick (immune to KSP 100 km frame switch)
         SET h_unit TO compute_fixed_plane_normal(inc_tgt, upeg_state["target_lan"]).
@@ -280,14 +281,14 @@ FUNCTION step_upeg_guidance {
     } ELSE {
         LOCAL r_err_term IS clamp((r_tgt - r_mag) * 0.015, -3.0, 3.0).
         LOCAL target_vr IS r_err_term * clamp((t_go - 2.5) / 5.5, 0.0, 1.0).
-        LOCAL a_r_term IS ((target_vr - v_radial) / MAX(t_go * 0.45, 0.5)) - g_eff_0.
+        LOCAL a_r_term IS ((target_vr - v_radial) / MAX(t_go * 0.50, 1.5)) - g_eff_0.
         SET u_r TO clamp(a_r_term / MAX(a_0, 1.0), -0.35, 0.40).
     }
 
     // 6. Cross-track control: velocity nulling (IGNORE) or ZEM-ZEV plane capture (FIXED)
     LOCAL a_cross_cmd IS 0.0.
     IF upeg_state["ignore_lan"] {
-        LOCAL t_cross IS MAX(t_go * 0.55, 1.2).
+        LOCAL t_cross IS MAX(t_go * 0.65, 2.0).
         SET a_cross_cmd TO -v_cross / t_cross.
     } ELSE {
         LOCAL g_cross IS -(grav_mu / (r_mag * r_mag * r_mag)) * y_cross.
@@ -295,26 +296,39 @@ FUNCTION step_upeg_guidance {
             SET a_cross_cmd TO (-6.0 * y_cross / (t_go * t_go)) - (4.0 * v_cross / t_go) - g_cross.
         } ELSE {
             LOCAL pos_fade IS clamp((t_go - 6.0) / 9.0, 0.0, 1.0).
-            SET a_cross_cmd TO ((-6.0 * y_cross / 225.0) * pos_fade) - (2.2 * v_cross / MAX(t_go, 1.2)) - g_cross.
+            SET a_cross_cmd TO ((-6.0 * y_cross / 225.0) * pos_fade) - (2.2 * v_cross / MAX(t_go, 2.0)) - g_cross.
         }
     }
     LOCAL u_h IS clamp(a_cross_cmd / MAX(a_0, 1.0), -0.35, 0.35).
 
-    // 7. Unit-sphere orthogonal thrust vector synthesis
-    LOCAL u_theta IS SQRT(MAX(0.05, 1.0 - u_r * u_r - u_h * u_h)).
-    LOCAL raw_steer IS (downrange_unit * u_theta + r_unit * u_r + h_horiz * u_h):NORMALIZED.
-
-    // 8. Time-step invariant first-order low-pass attitude smoothing (tau = 0.12 s)
+    // 7. Unit-sphere orthogonal thrust vector synthesis + short terminal attitude lock (t_go <= 1.8 s)
+    // Short 1.8 s freeze prevents radial velocity drift from changing g_eff while still giving
+    // >14 MVac gimbal time constants to null angular rates before SECO.
     LOCAL prev_steer IS upeg_state["prev_steer"].
-    LOCAL steer_alpha IS clamp(1.0 - (CONSTANT:E ^ (-MAX(0.005, dt) / 0.12)), 0.08, 0.85).
-    LOCAL smoothed_steer IS safe_normalize(
-        prev_steer * (1.0 - steer_alpha) + raw_steer * steer_alpha,
-        raw_steer
-    ).
+    LOCAL smoothed_steer IS prev_steer.
+    IF upeg_state["elapsed"] > 5.0 AND t_go <= 1.8 {
+        IF NOT upeg_state["term_locked"] {
+            SET upeg_state["term_locked"] TO TRUE.
+            SET upeg_state["term_lock_vec"] TO prev_steer.
+        }
+        SET smoothed_steer TO upeg_state["term_lock_vec"].
+    } ELSE {
+        SET upeg_state["term_locked"] TO FALSE.
+        LOCAL u_theta IS SQRT(MAX(0.05, 1.0 - u_r * u_r - u_h * u_h)).
+        LOCAL raw_steer IS (downrange_unit * u_theta + r_unit * u_r + h_horiz * u_h):NORMALIZED.
+
+        // 8. Time-step invariant first-order low-pass attitude smoothing (tau = 0.30 s)
+        // Keeps crisp orbital tracking while staying well below MVac gimbal pole (8 rad/s).
+        LOCAL steer_alpha IS clamp(1.0 - (CONSTANT:E ^ (-MAX(0.005, dt) / 0.30)), 0.03, 0.65).
+        SET smoothed_steer TO safe_normalize(
+            prev_steer * (1.0 - steer_alpha) + raw_steer * steer_alpha,
+            raw_steer
+        ).
+    }
     SET upeg_state["prev_steer"] TO smoothed_steer.
 
-    // 9. SECO energy & velocity convergence check (with 1-tick lead compensation)
-    LOCAL cutoff_lead_dv IS a_0 * 0.022.
+    // 9. SECO energy & velocity convergence check (half-tick lead compensation)
+    LOCAL cutoff_lead_dv IS a_0 * 0.010.
     LOCAL spec_energy IS 0.5 * (v_vec:SQRMAGNITUDE) - grav_mu / r_mag.
     LOCAL target_energy IS -grav_mu / (2.0 * upeg_state["a_tgt"]).
 

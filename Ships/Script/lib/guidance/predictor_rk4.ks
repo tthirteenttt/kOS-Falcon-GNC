@@ -23,12 +23,14 @@ FUNCTION make_prediction_params {
     LOCAL gear_offset IS 43.5.
     LOCAL td_vel IS 1.2.
     LOCAL dry_mass_kg IS 22200.0.
+    LOCAL eb_spool_s IS 3.85.
     IF DEFINED TUNDRA_F9_PROFILE {
         LOCAL eng3 IS TUNDRA_F9_PROFILE["ENGINES"]["THREE"].
         SET f3_vac_kn TO eng3["MAX_THRUST_VAC"].
         SET f3_asl_kn TO eng3["MAX_THRUST_ASL"].
         SET isp3_vac TO eng3["ISP_VAC"].
         SET min_throt3 TO eng3["MIN_THROTTLE"].
+        IF eng3:HASKEY("SPOOL_UP_TIME") { SET eb_spool_s TO eng3["SPOOL_UP_TIME"]. }
         LOCAL eng1 IS TUNDRA_F9_PROFILE["ENGINES"]["CENTER"].
         SET f1_asl_kn TO eng1["MAX_THRUST_ASL"].
         IF eng1:HASKEY("ISP_ASL") { SET isp1_asl TO eng1["ISP_ASL"]. }
@@ -44,16 +46,19 @@ FUNCTION make_prediction_params {
     }
 
     LOCAL eb_cmd_throt IS 0.90.
-    LOCAL eb_start_alt IS 66200.0.
+    LOCAL eb_start_alt IS 68000.0.
     LOCAL eb_end_alt IS 36000.0.
     LOCAL eb_end_spd IS 700.0.
     LOCAL eb_min_prop_kg IS 4600.0.
     LOCAL hs_margin IS 30.0.
     IF guide_cfg:HASKEY("ENTRY_BURN_THROTTLE") {
         SET eb_cmd_throt TO guide_cfg["ENTRY_BURN_THROTTLE"].
-        SET eb_start_alt TO guide_cfg["COAST_ENTRY_ALT"] - 1800.0.
+        SET eb_start_alt TO guide_cfg["COAST_ENTRY_ALT"].
         SET eb_end_alt TO guide_cfg["ENTRY_BURN_END_ALT"].
         SET eb_end_spd TO guide_cfg["ENTRY_BURN_END_SPEED"].
+    }
+    IF guide_cfg:HASKEY("EB_SPOOL_TIME") {
+        SET eb_spool_s TO guide_cfg["EB_SPOOL_TIME"].
     }
     IF guide_cfg:HASKEY("EB_MIN_LANDING_PROP_T") {
         SET eb_min_prop_kg TO guide_cfg["EB_MIN_LANDING_PROP_T"] * 1000.0.
@@ -86,6 +91,7 @@ FUNCTION make_prediction_params {
         "ROTATION_SIGN", pred_cfg["ROTATION_SIGN"],
         "SIM_EB", sim_eb,
         "EB_START_ALT", eb_start_alt,
+        "EB_SPOOL_S", eb_spool_s,
         "EB_END_ALT", eb_end_alt,
         "EB_END_SPD", eb_end_spd,
         "EB_MIN_PROP_KG", eb_min_prop_kg,
@@ -174,6 +180,10 @@ FUNCTION predict_impact_state {
 
     LOCAL sim_eb IS FALSE.
     IF p:HASKEY("SIM_EB") { SET sim_eb TO p["SIM_EB"]. }
+    LOCAL eb_spool_s IS 3.85.
+    IF p:HASKEY("EB_SPOOL_S") { SET eb_spool_s TO p["EB_SPOOL_S"]. }
+    LOCAL eb_triggered IS FALSE.
+    LOCAL eb_spool_t IS 0.0.
     LOCAL eb_done IS FALSE.
     LOCAL eb_end_alt_m IS 0.0.
     LOCAL eb_end_spd_ms IS 0.0.
@@ -232,16 +242,24 @@ FUNCTION predict_impact_state {
             IF vh_cur > 1.0 { SET vh_dir_3km TO vh_vec_cur / vh_cur. }
         }
 
-        // Phase 3: Coupled Entry Burn
+        // Phase 3: Coupled Entry Burn (with time-based RealFuels spool-up lag)
         LOCAL eb_step_active IS FALSE.
         IF sim_eb AND (NOT eb_done) AND v_radial < 0.0 {
-            IF h_agl > p["EB_START_ALT"] {
-                LOCAL dt_to_eb IS (h_agl - p["EB_START_ALT"]) / MAX(-v_radial, 1.0).
-                IF dt_to_eb < dt_step {
-                    SET dt_step TO MAX(0.05, dt_to_eb + 0.02).
+            IF NOT eb_triggered {
+                IF h_agl <= p["EB_START_ALT"] {
+                    SET eb_triggered TO TRUE.
+                    SET eb_spool_t TO 0.0.
+                } ELSE {
+                    LOCAL dt_to_eb IS (h_agl - p["EB_START_ALT"]) / MAX(-v_radial, 1.0).
+                    IF dt_to_eb < dt_step {
+                        SET dt_step TO MAX(0.05, dt_to_eb + 0.02).
+                    }
                 }
-            } ELSE {
-                IF h_agl <= p["EB_END_ALT"] OR v_air_mag <= p["EB_END_SPD"] OR m_kg <= (dry_m_kg + eb_min_prop_kg) {
+            }
+            IF eb_triggered {
+                IF eb_spool_t < eb_spool_s {
+                    SET dt_step TO MIN(dt_step, MAX(0.05, eb_spool_s - eb_spool_t)).
+                } ELSE IF h_agl <= p["EB_END_ALT"] OR v_air_mag <= p["EB_END_SPD"] OR m_kg <= (dry_m_kg + eb_min_prop_kg) {
                     SET eb_done TO TRUE.
                     SET m_post_eb_kg TO m_kg.
                     SET eb_end_alt_m TO h_agl.
@@ -326,6 +344,7 @@ FUNCTION predict_impact_state {
         LOCAL v_next IS v_vel + (k1v + k2v * 2.0 + k3v * 2.0 + k4v) * (dt_step / 6.0).
         SET m_kg TO m_end.
         IF eb_step_active { SET m_post_eb_kg TO m_kg. }
+        IF eb_triggered AND (NOT eb_done) { SET eb_spool_t TO eb_spool_t + dt_step. }
         IF hs_triggered { SET hs_spool_t TO hs_spool_t + dt_step. }
 
         IF (NOT eb_step_active) AND (NOT hs_triggered) AND v_radial < -5.0 AND h_agl <= 38000.0 AND h_radar_sim > 2500.0 {

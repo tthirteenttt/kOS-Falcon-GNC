@@ -143,3 +143,18 @@ FUNCTION solve_hoverslam_req_accel_z {
     LOCAL kin_decel IS MAX(0.0, (vert_speed * vert_speed - target_td_vel * target_td_vel) / (2.0 * eff_alt)).
     RETURN grav0 + kin_decel.
 }
+
+// Compute safe Entry Burn interface altitude lift to prevent clipping the 36 km floor.
+// Shared single source of truth for both estimate.ks (asds_calculator.ks) and recovery.ks.
+FUNCTION compute_eb_entry_alt_lift {
+    PARAMETER cur_entry_alt, eb_end_alt, eb_end_spd, eb_tgt_spd, eb_end_reason, min_entry_alt IS 68000.0, max_entry_alt IS 74000.0, target_end_alt IS 40500.0.
+
+    IF eb_end_reason = "FUEL" OR eb_end_alt <= 0.0 OR eb_end_alt >= (target_end_alt - 500.0) {
+        RETURN clamp(cur_entry_alt, min_entry_alt, max_entry_alt).
+    }
+    LOCAL alt_deficit IS target_end_alt - eb_end_alt.
+    LOCAL spd_excess IS MAX(0.0, eb_end_spd - eb_tgt_spd).
+    // Include extra vertical headroom (~25 m per m/s excess) when clipped at floor above target speed
+    LOCAL lift_m IS alt_deficit + spd_excess * 25.0.
+    RETURN clamp(cur_entry_alt + lift_m, min_entry_alt, max_entry_alt).
+}

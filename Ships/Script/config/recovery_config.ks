@@ -118,6 +118,9 @@ SET RECOVERY_CONFIG TO LEXICON(
     "ASDS_PROFILE", LEXICON(
         "DECK_ELEVATION", 5.5,         // ASOG barge deck height (m ASL); set 0.0 for bare ocean landing
         "COAST_ENTRY_ALT", 68000.0,
+        "EB_MAX_ENTRY_ALT", 74000.0,   // Upper cap (m ASL) for auto-lifted EB interface on steep/heavy reentries
+        "EB_TARGET_END_ALT", 40500.0,  // Target minimum EB cutoff altitude (m ASL) to keep margin above 36 km floor
+        "EB_WINDOW_BIAS", 0.58,        // ASDS placement fraction inside [near, far] EB window (0.50=mid, >0.50=extra shortening margin)
         "COAST_PITCH_DEG", 25.0,
         "EB_END_SPEED", 800.0,
         "EB_MAX_SAFE_SPEED", 1250.0,

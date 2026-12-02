@@ -92,27 +92,88 @@ FUNCTION restore_suppressed_rcs_modules {
     suppressed_uids:CLEAR().
 }
 
+// Stage 2 UPEG SteeringManager: zero outer KI (avoids double-integrator lag with TorquePI),
+// phase-lead KD for MVac gimbalResponseSpeed = 8, tight deadzone, and acceleration-scheduled torque factor.
 FUNCTION configure_s2_upeg_steering {
     STEERINGMANAGER:RESETPIDS().
-    SET STEERINGMANAGER:MAXSTOPPINGTIME TO 2.0.
-    SET STEERINGMANAGER:PITCHTS TO 3.0.
-    SET STEERINGMANAGER:YAWTS TO 3.0.
-    SET STEERINGMANAGER:ROLLTS TO 4.0.
+    SET STEERINGMANAGER:MAXSTOPPINGTIME TO 1.5.
+    SET STEERINGMANAGER:PITCHTS TO 2.0.
+    SET STEERINGMANAGER:YAWTS TO 2.0.
+    SET STEERINGMANAGER:ROLLTS TO 3.0.
 
-    SET STEERINGMANAGER:PITCHPID:KP TO 1.0.
-    SET STEERINGMANAGER:YAWPID:KP TO 1.0.
-    SET STEERINGMANAGER:PITCHPID:KI TO 0.05.
-    SET STEERINGMANAGER:YAWPID:KI TO 0.05.
-    SET STEERINGMANAGER:PITCHPID:KD TO 0.0.
-    SET STEERINGMANAGER:YAWPID:KD TO 0.0.
+    SET STEERINGMANAGER:PITCHPID:KP TO 0.90.
+    SET STEERINGMANAGER:YAWPID:KP TO 0.90.
+    SET STEERINGMANAGER:PITCHPID:KI TO 0.0.
+    SET STEERINGMANAGER:YAWPID:KI TO 0.0.
+    SET STEERINGMANAGER:PITCHPID:KD TO 0.35.
+    SET STEERINGMANAGER:YAWPID:KD TO 0.35.
+
+    SET STEERINGMANAGER:PITCHTORQUEFACTOR TO 1.3.
+    SET STEERINGMANAGER:YAWTORQUEFACTOR TO 1.3.
 
     SET STEERINGMANAGER:ROLLPID:KP TO 0.15.
     SET STEERINGMANAGER:ROLLPID:KI TO 0.0.
     SET STEERINGMANAGER:ROLLPID:KD TO 0.0.
-    SET STEERINGMANAGER:ROLLTORQUEFACTOR TO 1.5.
-    SET STEERINGMANAGER:TORQUEEPSILONMIN TO 0.02.
-    SET STEERINGMANAGER:TORQUEEPSILONMAX TO 0.05.
+    SET STEERINGMANAGER:ROLLTORQUEFACTOR TO 2.0.
+    SET STEERINGMANAGER:TORQUEEPSILONMIN TO 0.003.
+    SET STEERINGMANAGER:TORQUEEPSILONMAX TO 0.015.
     SET STEERINGMANAGER:ROLLCONTROLANGLERANGE TO -1.0.
+}
+
+// Post-SECO 3-axis rate-kill profile: pure RCS damping during MVac thrust tail-off
+FUNCTION configure_s2_seco_settle_steering {
+    STEERINGMANAGER:RESETPIDS().
+    SET STEERINGMANAGER:MAXSTOPPINGTIME TO 1.2.
+    SET STEERINGMANAGER:PITCHTS TO 1.5.
+    SET STEERINGMANAGER:YAWTS TO 1.5.
+    SET STEERINGMANAGER:ROLLTS TO 1.5.
+
+    SET STEERINGMANAGER:PITCHPID:KP TO 1.0.
+    SET STEERINGMANAGER:YAWPID:KP TO 1.0.
+    SET STEERINGMANAGER:PITCHPID:KI TO 0.0.
+    SET STEERINGMANAGER:YAWPID:KI TO 0.0.
+    SET STEERINGMANAGER:PITCHPID:KD TO 0.20.
+    SET STEERINGMANAGER:YAWPID:KD TO 0.20.
+
+    SET STEERINGMANAGER:PITCHTORQUEFACTOR TO 1.0.
+    SET STEERINGMANAGER:YAWTORQUEFACTOR TO 1.0.
+    SET STEERINGMANAGER:ROLLTORQUEFACTOR TO 1.0.
+    SET STEERINGMANAGER:ROLLPID:KP TO 0.80.
+    SET STEERINGMANAGER:ROLLPID:KI TO 0.0.
+    SET STEERINGMANAGER:ROLLPID:KD TO 0.15.
+    SET STEERINGMANAGER:TORQUEEPSILONMIN TO 0.001.
+    SET STEERINGMANAGER:TORQUEEPSILONMAX TO 0.005.
+    SET STEERINGMANAGER:ROLLCONTROLANGLERANGE TO 180.0.
+}
+
+// Hysteresis S2 RCS manager: keeps RCS OFF during steady MVac TVC burn (prevents dual-actuator
+// phase fight with lagged MVac gimbal), wakes RCS only for roll-rate / large-upset damping and pre-SECO.
+FUNCTION manage_s2_upeg_rcs {
+    PARAMETER att_err_deg, t_go_s, was_on.
+
+    IF SHIP:THRUST < 200.0 OR t_go_s <= 5.5 {
+        IF NOT RCS { RCS ON. }
+        RETURN TRUE.
+    }
+
+    LOCAL roll_deg_s IS ABS((SHIP:ANGULARVEL * SHIP:FACING:VECTOR) * (180.0 / CONSTANT:PI)).
+    LOCAL want_on IS was_on.
+    IF was_on {
+        IF roll_deg_s < 0.35 AND att_err_deg < 5.0 {
+            SET want_on TO FALSE.
+        }
+    } ELSE {
+        IF roll_deg_s > 1.8 OR att_err_deg > 12.0 {
+            SET want_on TO TRUE.
+        }
+    }
+
+    IF want_on {
+        IF NOT RCS { RCS ON. }
+    } ELSE {
+        IF RCS { RCS OFF. }
+    }
+    RETURN want_on.
 }
 
 CLEARSCREEN.
@@ -211,6 +272,9 @@ LOCAL fairing_reminded IS FALSE.
 LOCAL wait_notice_printed IS FALSE.
 LOCAL prev_phys_warp IS 1.0.
 LOCAL s2_pid_reset_time IS 0.0.
+LOCAL s2_rcs_active IS TRUE.
+LOCAL seco_hold_attitude IS ascent_steering.
+LOCAL seco_time IS 0.0.
 LOCAL mission_active IS TRUE.
 
 UNTIL NOT mission_active {
@@ -408,6 +472,7 @@ UNTIL NOT mission_active {
             IF clear_elapsed >= clear_wait + staging["S2_IGNITION_WAIT"] {
                 SET SHIP:CONTROL:FORE TO 0.0.
                 disable_s2_gimbal_roll().
+                SET s2_rcs_active TO RCS.
                 SET upeg_state TO init_upeg(tgt_orbit, cfg["UPEG"]["MAX_BURN_TIME"]).
                 log_info("ASCENT", "MVac thrust stable. Handing over to UPEG closed-loop guidance.").
                 transition_fsm(fsm, "ST_S2_UPEG").
@@ -420,6 +485,15 @@ UNTIL NOT mission_active {
         SET ascent_throttle TO clamp((s2_tgo - 1.0) / 3.5, 0.01, 1.0).
         SET ascent_steering TO step_upeg_guidance(upeg_state, dt).
 
+        // Schedule MVac TVC torque factor smoothly with live acceleration a0 = F/m
+        // so closed-loop damping remains uniform as S2 mass drops ~8-10x toward SECO.
+        IF SHIP:THRUST > 50.0 {
+            LOCAL s2_a0 IS SHIP:THRUST / MAX(SHIP:MASS, 1.0).
+            LOCAL s2_tf IS clamp(1.0 + 0.032 * s2_a0, 1.2, 3.0).
+            SET STEERINGMANAGER:PITCHTORQUEFACTOR TO s2_tf.
+            SET STEERINGMANAGER:YAWTORQUEFACTOR TO s2_tf.
+        }
+
         // Physics-warp disturbance guard & TorquePI integral-windup purge
         LOCAL cur_phys_warp IS 1.0.
         IF KUNIVERSE:TIMEWARP:MODE = "PHYSICS" {
@@ -427,6 +501,8 @@ UNTIL NOT mission_active {
         }
         LOCAL s2_att_err IS VANG(SHIP:FACING:VECTOR, ascent_steering:VECTOR).
         LOCAL s2_ang_rate IS SHIP:ANGULARVEL:MAG.
+
+        SET s2_rcs_active TO manage_s2_upeg_rcs(s2_att_err, s2_tgo, s2_rcs_active).
 
         IF cur_phys_warp > 1.05 AND (s2_att_err > 15.0 OR s2_ang_rate > 0.12) {
             KUNIVERSE:TIMEWARP:CANCELWARP().
@@ -456,10 +532,27 @@ UNTIL NOT mission_active {
         IF upeg_state["cutoff"] {
             SET ascent_throttle TO 0.0.
             SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
-            log_info("UPEG", "SECO! Target orbit achieved (" + upeg_state["cutoff_reason"] + ").").
-            log_info("UPEG", "Final Orbit: " + ROUND(SHIP:OBT:PERIAPSIS / 1000.0, 2) + " km x " +
+            IF NOT RCS { RCS ON. }
+            SET seco_hold_attitude TO LOOKDIRUP(SHIP:FACING:VECTOR, SHIP:FACING:TOPVECTOR).
+            SET ascent_steering TO seco_hold_attitude.
+            configure_s2_seco_settle_steering().
+            SET seco_time TO TIME:SECONDS.
+            log_info("UPEG", "SECO commanded (" + upeg_state["cutoff_reason"] + "). Settling residual rates...").
+            transition_fsm(fsm, "ST_SECO_SETTLE").
+        }
+    }
+    // 6. Post-SECO thrust tail-off & 3-axis angular rate arrest before lock release
+    ELSE IF fsm["current_state"] = "ST_SECO_SETTLE" {
+        SET ascent_throttle TO 0.0.
+        SET ascent_steering TO seco_hold_attitude.
+        IF NOT RCS { RCS ON. }
+
+        LOCAL seco_elapsed IS TIME:SECONDS - seco_time.
+        LOCAL resid_rate_deg IS SHIP:ANGULARVEL:MAG * (180.0 / CONSTANT:PI).
+        IF (seco_elapsed >= 0.55 AND SHIP:THRUST < 0.5 AND resid_rate_deg < 0.15) OR seco_elapsed >= 1.8 {
+            log_info("UPEG", "SECO settled! Final Orbit: " + ROUND(SHIP:OBT:PERIAPSIS / 1000.0, 2) + " km x " +
                              ROUND(SHIP:OBT:APOAPSIS / 1000.0, 2) + " km | Inc: " +
-                             ROUND(SHIP:OBT:INCLINATION, 2) + " deg").
+                             ROUND(SHIP:OBT:INCLINATION, 2) + " deg | Rate: " + ROUND(resid_rate_deg, 2) + " deg/s").
             SET mission_active TO FALSE.
         }
     }
@@ -474,10 +567,16 @@ UNTIL NOT mission_active {
         LOCAL hud_mode IS "ASCENT-S1".
         LOCAL hud_fuel IS s1_fuel.
         LOCAL hud_tgo IS t_go_meco.
-        IF fsm["current_state"] = "ST_S2_CLEARANCE" OR fsm["current_state"] = "ST_S2_UPEG" {
+        IF fsm["current_state"] = "ST_S2_CLEARANCE" OR
+           fsm["current_state"] = "ST_S2_UPEG" OR
+           fsm["current_state"] = "ST_SECO_SETTLE" {
             SET hud_mode TO "UPEG-S2".
             SET hud_fuel TO SHIP:MASS.
-            SET hud_tgo TO upeg_state["t_go"].
+            IF fsm["current_state"] = "ST_SECO_SETTLE" {
+                SET hud_tgo TO 0.0.
+            } ELSE {
+                SET hud_tgo TO upeg_state["t_go"].
+            }
         }
         render_hud(fsm["current_state"], radar_alt, vert_speed, horiz_speed,
                    ascent_throttle, hud_mode, hud_fuel, hud_tgo).

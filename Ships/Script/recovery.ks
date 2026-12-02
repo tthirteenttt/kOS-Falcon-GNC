@@ -134,6 +134,14 @@ LOCAL mode_prof IS resolve_mode_profile(cfg, recovery_mode).
 
 LOCAL guide IS cfg["GUIDANCE"]:COPY.
 SET guide["COAST_ENTRY_ALT"] TO mode_prof["COAST_ENTRY_ALT"].
+LOCAL base_entry_alt IS guide["COAST_ENTRY_ALT"].
+LOCAL eb_max_entry_alt IS base_entry_alt.
+LOCAL eb_target_end_alt IS 40500.0.
+IF recovery_mode <> "RTLS" {
+    SET eb_max_entry_alt TO MAX(base_entry_alt, 74000.0).
+    IF mode_prof:HASKEY("EB_MAX_ENTRY_ALT")  { SET eb_max_entry_alt TO MAX(base_entry_alt, mode_prof["EB_MAX_ENTRY_ALT"]). }
+    IF mode_prof:HASKEY("EB_TARGET_END_ALT") { SET eb_target_end_alt TO mode_prof["EB_TARGET_END_ALT"]. }
+}
 IF mode_prof:HASKEY("EB_END_SPEED") {
     SET guide["ENTRY_BURN_END_SPEED"] TO mode_prof["EB_END_SPEED"].
 }
@@ -294,6 +302,29 @@ UNTIL NOT mission_active {
         }
         IF pred_ok AND pred_result:HASKEY("GLIDE_RADIUS_M") {
             SET pred_glide_rad_m TO pred_result["GLIDE_RADIUS_M"].
+        }
+        // Dynamic ASDS floor guard: lift COAST_ENTRY_ALT before atmospheric interface
+        // when predicted full EB would drop below safe margin above the 36 km floor.
+        IF recovery_mode <> "RTLS" AND pred_ok AND
+           (cur_st = "ST_FLIP" OR cur_st = "ST_COAST") AND
+           SHIP:ALTITUDE > (guide["COAST_ENTRY_ALT"] + 2500.0) AND
+           eb_max_entry_alt > base_entry_alt {
+            LOCAL lifted_alt IS compute_eb_entry_alt_lift(
+                guide["COAST_ENTRY_ALT"],
+                pred_result["EB_END_ALT"],
+                pred_result["EB_END_SPD"],
+                guide["ENTRY_BURN_END_SPEED"],
+                pred_result["EB_END_REASON"],
+                base_entry_alt,
+                MIN(eb_max_entry_alt, SHIP:ALTITUDE - 1500.0),
+                eb_target_end_alt
+            ).
+            IF lifted_alt > guide["COAST_ENTRY_ALT"] + 300.0 {
+                SET guide["COAST_ENTRY_ALT"] TO lifted_alt.
+                log_info("RECOVERY", "Auto-lifted EB interface altitude to " +
+                                     ROUND(lifted_alt / 1000.0, 1) + " km (pred EB end " +
+                                     ROUND(pred_result["EB_END_ALT"] / 1000.0, 1) + " km).").
+            }
         }
         SET bb_state["DV_SINCE_PRED"] TO V(0, 0, 0).
         IF cur_st = "ST_ENTRY_BURN" AND pred_ok {

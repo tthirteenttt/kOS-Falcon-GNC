@@ -26,7 +26,8 @@ GLOBAL TUNDRA_F9_PROFILE IS LEXICON(
             "MIN_THRUST_VAC", 2970.00, // kN
             "MIN_THROTTLE", 0.361,
             "ISP_VAC", 311.0,
-            "ISP_ASL", 288.5
+            "ISP_ASL", 288.5,
+            "SPOOL_UP_TIME", 4.10      // RealFuels ModuleEnginesRF effectiveSpoolUpTime (s)
         ),
         "THREE", LEXICON(
             "NAME", "ThreeLanding",
@@ -37,7 +38,8 @@ GLOBAL TUNDRA_F9_PROFILE IS LEXICON(
             "MIN_THRUST_VAC", 990.00,  // kN
             "MIN_THROTTLE", 0.361,
             "ISP_VAC", 311.0,
-            "ISP_ASL", 288.5
+            "ISP_ASL", 288.5,
+            "SPOOL_UP_TIME", 3.85      // RealFuels 3.64 s spool-up + ignition/control latency (s)
         ),
         "CENTER", LEXICON(
             "NAME", "CenterOnly",
@@ -48,7 +50,8 @@ GLOBAL TUNDRA_F9_PROFILE IS LEXICON(
             "MIN_THRUST_VAC", 330.00,  // kN
             "MIN_THROTTLE", 0.361,
             "ISP_VAC", 311.0,
-            "ISP_ASL", 288.5
+            "ISP_ASL", 288.5,
+            "SPOOL_UP_TIME", 3.19      // Measured from in-game RealFuels PAW (s)
         ),
         "S2_VAC", LEXICON(
             "NAME", "Merlin1DVac+",

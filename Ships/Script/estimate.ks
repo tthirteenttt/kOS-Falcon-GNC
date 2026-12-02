@@ -89,11 +89,28 @@ IF sim["AERO_OK"] {
 
 log_info("ENV", "[GO]    Glide Env : Reachable radius +/-" + ROUND(desc["GLIDE_RADIUS_M"]/1000.0, 2) + " km (V@3km " + ROUND(desc["V_3KM"], 0) + " m/s)").
 IF ASCENT_CONFIG["RECOVERY_MODE"] <> "RTLS" {
-    log_info("ENV", "EB Window    : Width " + ROUND(sim["EB_WINDOW_KM"], 2) + " km | Nom Cutoff " +
-                    ROUND(sim["EB_NOM_SPD"], 0) + " m/s (Near " + ROUND(sim["EB_NEAR_ALT_KM"], 1) +
-                    " km / " + ROUND(sim["EB_NEAR_SPD"], 0) + " m/s)").
-    IF sim["EB_WINDOW_KM"] < 3.0 {
-        log_warn("ENV", "[WARN] Narrow entry burn window (<3 km); consider lowering TARGET_PITCH_END.").
+    LOCAL eb_alt_note IS ROUND(sim["COAST_ENTRY_ALT_KM"], 1) + " km".
+    IF sim["EB_ALT_LIFTED"] {
+        SET eb_alt_note TO eb_alt_note + " (auto-lifted)".
+    }
+    log_info("ENV", "EB Interface : Start " + eb_alt_note + " | Near End " +
+                    ROUND(sim["EB_NEAR_ALT_KM"], 1) + " km / " +
+                    ROUND(sim["EB_NEAR_SPD"], 0) + " m/s (" + sim["EB_NEAR_REASON"] + ")").
+    log_info("ENV", "EB Window    : Width " + ROUND(sim["EB_WINDOW_KM"], 2) +
+                    " km (Shorten -" + ROUND(sim["EB_NEAR_MARGIN_KM"], 2) +
+                    " / Stretch +" + ROUND(sim["EB_FAR_MARGIN_KM"], 2) +
+                    " km) | Nom " + ROUND(sim["EB_NOM_SPD"], 0) + " m/s").
+    IF sim["EB_NEAR_REASON"] = "FUEL" {
+        log_warn("ENV", "[WARN] EB full-brake hits landing fuel reserve guard (" +
+                        ROUND(sim["EB_NEAR_SPD"], 0) + " m/s); increase MECO_MASS for wider margin.").
+    }
+    IF sim["EB_WINDOW_KM"] < 4.5 {
+        log_warn("ENV", "[WARN] Narrow EB range window (" + ROUND(sim["EB_WINDOW_KM"], 2) +
+                        " km < 4.5 km); consider adjusting MECO_MASS or TARGET_PITCH_END.").
+    }
+    IF sim["EB_NEAR_REASON"] = "ALT" OR sim["EB_NEAR_ALT_KM"] < 38.0 {
+        log_warn("ENV", "[WARN] Steep reentry approaches 36 km EB floor (" +
+                        ROUND(sim["EB_NEAR_ALT_KM"], 1) + " km); consider lowering TARGET_PITCH_END.").
     }
 }
 

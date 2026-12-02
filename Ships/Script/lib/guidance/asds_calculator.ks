@@ -357,6 +357,10 @@ FUNCTION run_preflight_asds_digital_twin {
     LOCAL eb_min_spd IS sim_guide_cfg["ENTRY_BURN_END_SPEED"].
     LOCAL eb_min_prop IS 4.6.
     LOCAL coast_entry_alt IS sim_guide_cfg["COAST_ENTRY_ALT"].
+    LOCAL base_entry_alt IS coast_entry_alt.
+    LOCAL eb_max_entry_alt IS coast_entry_alt.
+    LOCAL eb_target_end_alt IS 40500.0.
+    LOCAL eb_window_bias IS 0.58.
     IF asc_cfg["RECOVERY_MODE"] <> "RTLS" AND rec_cfg:HASKEY("ASDS_PROFILE") {
         LOCAL ap IS rec_cfg["ASDS_PROFILE"].
         IF ap:HASKEY("DECK_ELEVATION")        { SET desc_pred_cfg["MIN_ALT"] TO MAX(desc_pred_cfg["MIN_ALT"], ap["DECK_ELEVATION"]). }
@@ -364,30 +368,34 @@ FUNCTION run_preflight_asds_digital_twin {
         IF ap:HASKEY("EB_END_SPEED")          { SET eb_min_spd TO ap["EB_END_SPEED"]. }
         IF ap:HASKEY("EB_MIN_LANDING_PROP_T") { SET eb_min_prop TO ap["EB_MIN_LANDING_PROP_T"]. }
         IF ap:HASKEY("COAST_ENTRY_ALT")       { SET coast_entry_alt TO ap["COAST_ENTRY_ALT"]. }
+        SET base_entry_alt TO coast_entry_alt.
+        SET eb_max_entry_alt TO MAX(base_entry_alt, 74000.0).
+        IF ap:HASKEY("EB_MAX_ENTRY_ALT")      { SET eb_max_entry_alt TO MAX(base_entry_alt, ap["EB_MAX_ENTRY_ALT"]). }
+        IF ap:HASKEY("EB_TARGET_END_ALT")     { SET eb_target_end_alt TO ap["EB_TARGET_END_ALT"]. }
+        IF ap:HASKEY("EB_WINDOW_BIAS")        { SET eb_window_bias TO clamp(ap["EB_WINDOW_BIAS"], 0.30, 0.75). }
     } ELSE IF asc_cfg["RECOVERY_MODE"] = "RTLS" AND rec_cfg:HASKEY("RTLS_PROFILE") {
         LOCAL rp IS rec_cfg["RTLS_PROFILE"].
         IF rp:HASKEY("EB_END_SPEED")          { SET eb_min_spd TO rp["EB_END_SPEED"]. }
         IF rp:HASKEY("EB_MIN_LANDING_PROP_T") { SET eb_min_prop TO rp["EB_MIN_LANDING_PROP_T"]. }
         IF rp:HASKEY("COAST_ENTRY_ALT")       { SET coast_entry_alt TO rp["COAST_ENTRY_ALT"]. }
+        SET base_entry_alt TO coast_entry_alt.
+        SET eb_max_entry_alt TO coast_entry_alt.
     }
     SET sim_guide_cfg["COAST_ENTRY_ALT"] TO coast_entry_alt.
     SET sim_guide_cfg["EB_MIN_LANDING_PROP_T"] TO eb_min_prop.
 
     LOCAL eb_window_km IS 0.0.
+    LOCAL eb_near_margin_km IS 0.0.
+    LOCAL eb_far_margin_km IS 0.0.
     LOCAL eb_nom_spd IS eb_min_spd.
     LOCAL eb_near_alt_km IS 36.0.
     LOCAL eb_near_spd IS eb_min_spd.
     LOCAL eb_far_spd IS eb_max_safe.
+    LOCAL eb_near_reason IS "NONE".
     LOCAL desc_sim IS LEXICON().
 
     IF asc_cfg["RECOVERY_MODE"] <> "RTLS" {
-        LOCAL far_guide IS sim_guide_cfg:COPY.
-        SET far_guide["ENTRY_BURN_END_SPEED"] TO eb_max_safe.
-        LOCAL desc_far IS predict_impact_state(
-            make_prediction_params(desc_pred_cfg, TRUE, far_guide, asc_sim["BOOSTER_SEP_T"] * 1000.0, TRUE, veh["S1_DRY_MASS"] * 1000.0),
-            asc_sim["R_MECO"], asc_sim["V_MECO"], asc_sim["T_MECO"]
-        ).
-
+        // First evaluate near-edge (full EB) and auto-lift COAST_ENTRY_ALT if approaching 36 km floor
         LOCAL near_guide IS sim_guide_cfg:COPY.
         SET near_guide["ENTRY_BURN_END_SPEED"] TO eb_min_spd.
         LOCAL desc_near IS predict_impact_state(
@@ -395,17 +403,53 @@ FUNCTION run_preflight_asds_digital_twin {
             asc_sim["R_MECO"], asc_sim["V_MECO"], asc_sim["T_MECO"]
         ).
 
+        LOCAL lift_iter IS 0.
+        UNTIL lift_iter >= 2 OR eb_max_entry_alt <= base_entry_alt {
+            LOCAL lifted_alt IS compute_eb_entry_alt_lift(
+                coast_entry_alt,
+                desc_near["EB_END_ALT"],
+                desc_near["EB_END_SPD"],
+                eb_min_spd,
+                desc_near["EB_END_REASON"],
+                base_entry_alt,
+                eb_max_entry_alt,
+                eb_target_end_alt
+            ).
+            IF lifted_alt > coast_entry_alt + 250.0 {
+                SET coast_entry_alt TO lifted_alt.
+                SET sim_guide_cfg["COAST_ENTRY_ALT"] TO coast_entry_alt.
+                SET near_guide["COAST_ENTRY_ALT"] TO coast_entry_alt.
+                SET desc_near TO predict_impact_state(
+                    make_prediction_params(desc_pred_cfg, TRUE, near_guide, asc_sim["BOOSTER_SEP_T"] * 1000.0, TRUE, veh["S1_DRY_MASS"] * 1000.0),
+                    asc_sim["R_MECO"], asc_sim["V_MECO"], asc_sim["T_MECO"]
+                ).
+                SET lift_iter TO lift_iter + 1.
+            } ELSE {
+                BREAK.
+            }
+        }
+
+        LOCAL far_guide IS sim_guide_cfg:COPY.
+        SET far_guide["ENTRY_BURN_END_SPEED"] TO eb_max_safe.
+        LOCAL desc_far IS predict_impact_state(
+            make_prediction_params(desc_pred_cfg, TRUE, far_guide, asc_sim["BOOSTER_SEP_T"] * 1000.0, TRUE, veh["S1_DRY_MASS"] * 1000.0),
+            asc_sim["R_MECO"], asc_sim["V_MECO"], asc_sim["T_MECO"]
+        ).
+
         SET eb_window_km TO (SHIP:BODY:RADIUS * (VANG(desc_far["ASDS_FIXED"]:NORMALIZED, desc_near["ASDS_FIXED"]:NORMALIZED) * CONSTANT:PI / 180.0)) / 1000.0.
         IF desc_far:HASKEY("EB_END_SPD") AND desc_far["EB_END_SPD"] > 10.0 { SET eb_far_spd TO desc_far["EB_END_SPD"]. }
         IF desc_near:HASKEY("EB_END_SPD") AND desc_near["EB_END_SPD"] > 10.0 { SET eb_near_spd TO desc_near["EB_END_SPD"]. }
         IF desc_near:HASKEY("EB_END_ALT") { SET eb_near_alt_km TO desc_near["EB_END_ALT"] / 1000.0. }
-        SET eb_nom_spd TO 0.5 * (eb_far_spd + eb_near_spd).
+        IF desc_near:HASKEY("EB_END_REASON") { SET eb_near_reason TO desc_near["EB_END_REASON"]. }
+        SET eb_nom_spd TO eb_near_spd + eb_window_bias * (eb_far_spd - eb_near_spd).
         SET sim_guide_cfg["ENTRY_BURN_END_SPEED"] TO eb_nom_spd.
 
         SET desc_sim TO predict_impact_state(
             make_prediction_params(desc_pred_cfg, TRUE, sim_guide_cfg, asc_sim["BOOSTER_SEP_T"] * 1000.0, TRUE, veh["S1_DRY_MASS"] * 1000.0),
             asc_sim["R_MECO"], asc_sim["V_MECO"], asc_sim["T_MECO"]
         ).
+        SET eb_near_margin_km TO (SHIP:BODY:RADIUS * (VANG(desc_sim["ASDS_FIXED"]:NORMALIZED, desc_near["ASDS_FIXED"]:NORMALIZED) * CONSTANT:PI / 180.0)) / 1000.0.
+        SET eb_far_margin_km TO (SHIP:BODY:RADIUS * (VANG(desc_far["ASDS_FIXED"]:NORMALIZED, desc_sim["ASDS_FIXED"]:NORMALIZED) * CONSTANT:PI / 180.0)) / 1000.0.
     } ELSE {
         SET sim_guide_cfg["ENTRY_BURN_END_SPEED"] TO eb_min_spd.
         SET desc_sim TO predict_impact_state(
@@ -414,6 +458,7 @@ FUNCTION run_preflight_asds_digital_twin {
         ).
         IF desc_sim:HASKEY("EB_END_ALT") { SET eb_near_alt_km TO desc_sim["EB_END_ALT"] / 1000.0. }
         IF desc_sim:HASKEY("EB_END_SPD") { SET eb_near_spd TO desc_sim["EB_END_SPD"]. }
+        IF desc_sim:HASKEY("EB_END_REASON") { SET eb_near_reason TO desc_sim["EB_END_REASON"]. }
     }
 
     LOCAL u_pad IS (SHIP:POSITION - SHIP:BODY:POSITION):NORMALIZED.
@@ -462,10 +507,15 @@ FUNCTION run_preflight_asds_digital_twin {
         "ASC", asc_sim,
         "DESC", desc_sim,
         "DOWNRANGE_KM", downrange_km,
+        "COAST_ENTRY_ALT_KM", coast_entry_alt / 1000.0,
+        "EB_ALT_LIFTED", (coast_entry_alt > base_entry_alt + 250.0),
         "EB_WINDOW_KM", eb_window_km,
+        "EB_NEAR_MARGIN_KM", eb_near_margin_km,
+        "EB_FAR_MARGIN_KM", eb_far_margin_km,
         "EB_NOM_SPD", eb_nom_spd,
         "EB_NEAR_ALT_KM", eb_near_alt_km,
         "EB_NEAR_SPD", eb_near_spd,
+        "EB_NEAR_REASON", eb_near_reason,
         "EB_FAR_SPD", eb_far_spd,
         "EB_FUEL_T", eb_fuel_t,
         "LAND_FUEL_T", land_fuel_t,
