@@ -1,24 +1,23 @@
 // ============================================================================
-// kOS-Falcon-GNC - Falcon 9 Bootloader (Informational Menu Only)
+// kOS-Falcon-GNC - Falcon 9 Bootloader v2.0 (Informational Menu Only)
 // ----------------------------------------------------------------------------
 // FMRS-safe design: never auto-runs flight scripts or holds control locks.
-// All entry scripts run cleanly from Archive (0:/):
+// Unified GUI entry from Archive (0:/):
 //     SWITCH TO 0.
-//     RUN estimate.
-//     RUN ascent.
-//     RUN recovery.
+//     RUN falcongnc.
 // ============================================================================
 
 CLEARSCREEN.
 PRINT "--------------------------------------------------".
-PRINT " [BOOT] Falcon 9 Recovery Autopilot - READY      ".
+PRINT " [BOOT] Falcon 9 GNC Suite v2.0 - READY          ".
 PRINT " Target: Tundra Exploration Ghidorah 9 (RO/FAR)  ".
 PRINT "--------------------------------------------------".
-PRINT " FMRS-Safe Decoupled Workflow (SWITCH TO 0.)     ".
+PRINT " Unified SpaceX GUI Entry (SWITCH TO 0.)         ".
+PRINT "   > RUN falcongnc.  (Pad Setup OR S1 Recovery)  ".
 PRINT "--------------------------------------------------".
-PRINT " [1] Pre-flight Digital Twin : RUN estimate.     ".
-PRINT " [2] Ascent + S2 UPEG Orbit  : RUN ascent.       ".
-PRINT " [3] Stage 1 Booster Landing : RUN recovery.     ".
+PRINT " Direct CLI Entrypoints (still supported):       ".
+PRINT "   [1] RUN estimate.  |  [2] RUN ascent.         ".
+PRINT "   [3] RUN recovery.                             ".
 PRINT "--------------------------------------------------".
 
 IF EXISTS("0:/config/ascent_config.ks") AND EXISTS("0:/config/recovery_config.ks") {

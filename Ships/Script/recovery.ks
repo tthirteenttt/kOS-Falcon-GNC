@@ -19,6 +19,7 @@ RUNONCEPATH("0:/lib/control/engine_manager.ks").
 RUNONCEPATH("0:/lib/control/gridfin_mixer.ks").
 RUNONCEPATH("0:/lib/control/steering_manager.ks").
 RUNONCEPATH("0:/lib/telemetry/hud_display.ks").
+RUNONCEPATH("0:/lib/gui/flight_hud_gui.ks").
 RUNPATH("0:/config/recovery_config.ks").
 
 // Compute live usable bipropellant mass (t), immune to LOX boil-off or residual RP-1
@@ -117,8 +118,12 @@ FUNCTION resolve_mode_profile {
 }
 
 CLEARSCREEN.
+CLEARGUIS().
+LOCAL cfg IS RECOVERY_CONFIG.
+LOCAL recovery_mode IS cfg["RECOVERY_MODE"].
+LOCAL flight_hud IS create_flight_hud_gui("FALCON 9 RECOVERY", recovery_mode).
 log_info("INIT", "==================================================").
-log_info("INIT", "  Falcon 9 Booster Recovery v1.0 (Unified Core)  ").
+log_info("INIT", "  Falcon 9 Booster Recovery v2.0 (Unified Core)  ").
 log_info("INIT", "==================================================").
 
 UNLOCK ALL.
@@ -128,8 +133,6 @@ SET rec_steering TO SHIP:UP:VECTOR.
 LOCK THROTTLE TO rec_throttle.
 LOCK STEERING TO rec_steering.
 
-LOCAL cfg IS RECOVERY_CONFIG.
-LOCAL recovery_mode IS cfg["RECOVERY_MODE"].
 LOCAL mode_prof IS resolve_mode_profile(cfg, recovery_mode).
 
 LOCAL guide IS cfg["GUIDANCE"]:COPY.
@@ -626,6 +629,11 @@ UNTIL NOT mission_active {
         SET rcs_on_sec TO 0.0.
     }
 
+    IF flight_hud["ABORT_REQ"] {
+        log_warn("RECOVERY", "GUI abort requested. Releasing flight locks.").
+        SET mission_active TO FALSE.
+    }
+
     IF TIME:SECONDS - start_time > cfg["SAFETY"]["MAX_FLIGHT_TIME"] {
         log_warn("RECOVERY", "Recovery time guard exceeded. Releasing controls.").
         SET mission_active TO FALSE.
@@ -634,11 +642,28 @@ UNTIL NOT mission_active {
     IF TIME:SECONDS - hud_time > 0.2 {
         SET hud_time TO TIME:SECONDS.
         LOCAL hud_tgo IS pred_flight_time.
+        LOCAL hud_ctx IS "".
+        LOCAL hud_lvl IS "NONE".
         IF fsm["current_state"] = "ST_LANDING_BURN" {
             SET hud_tgo TO MAX(0.0, (2.0 * radar_alt) / MAX(ABS(vert_speed) + 1.2, 1.0)).
+            LOCAL live_miss IS vxcl(SHIP:UP:VECTOR, target_landing_geo:POSITION):MAG.
+            SET hud_ctx TO "HOVERSLAM | Target Miss: " + ROUND(live_miss, 1) + " m".
+            SET hud_lvl TO "GO".
+        } ELSE IF pred_ok {
+            LOCAL pred_miss_m IS (target_landing_geo:POSITION - pred_geo:POSITION):MAG.
+            LOCAL n2_kl IS ROUND(get_nitrogen_amount() / 1000.0, 0).
+            SET hud_ctx TO "Pred Miss: " + ROUND(pred_miss_m, 0) + " m  |  N2: " + n2_kl + " kL".
+            IF pred_miss_m > 5500.0 AND fsm["current_state"] = "ST_AERO_GLIDE" {
+                SET hud_lvl TO "WARN".
+            } ELSE {
+                SET hud_lvl TO "GO".
+            }
         }
         render_hud(fsm["current_state"], radar_alt, vert_speed, horiz_speed,
                    rec_throttle, recovery_mode, usable_prop_t, hud_tgo).
+        update_flight_hud_gui(flight_hud, fsm["current_state"], recovery_mode,
+                              radar_alt, vert_speed, horiz_speed,
+                              rec_throttle, usable_prop_t, hud_tgo, hud_ctx, hud_lvl).
     }
     WAIT 0.02.
 }
@@ -651,4 +676,5 @@ restore_steering_manager().
 IF cfg["SAFETY"]["RESTORE_IPU"] {
     SET CONFIG:IPU TO old_ipu.
 }
+close_flight_hud_gui(flight_hud).
 log_info("RECOVERY", "Recovery guidance terminated. All flight locks released.").

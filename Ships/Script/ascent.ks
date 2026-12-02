@@ -15,6 +15,7 @@ RUNONCEPATH("0:/lib/guidance/staging_predictor.ks").
 RUNONCEPATH("0:/lib/guidance/predictor_rk4.ks").
 RUNONCEPATH("0:/lib/guidance/asds_calculator.ks").
 RUNONCEPATH("0:/lib/telemetry/hud_display.ks").
+RUNONCEPATH("0:/lib/gui/flight_hud_gui.ks").
 RUNONCEPATH("0:/lib/control/engine_manager.ks").
 RUNONCEPATH("0:/lib/control/gridfin_mixer.ks").
 RUNPATH("0:/config/ascent_config.ks").
@@ -177,8 +178,10 @@ FUNCTION manage_s2_upeg_rcs {
 }
 
 CLEARSCREEN.
+CLEARGUIS().
+LOCAL flight_hud IS create_flight_hud_gui("FALCON 9 ASCENT", "ASCENT-S1").
 log_info("INIT", "==================================================").
-log_info("INIT", "  Falcon 9 Ascent & UPEG Guidance v0.8            ").
+log_info("INIT", "  Falcon 9 Ascent & UPEG Guidance v2.0            ").
 log_info("INIT", "==================================================").
 
 UNLOCK ALL.
@@ -557,6 +560,11 @@ UNTIL NOT mission_active {
         }
     }
 
+    IF flight_hud["ABORT_REQ"] {
+        log_warn("ASCENT", "GUI abort requested. Releasing flight locks.").
+        SET mission_active TO FALSE.
+    }
+
     IF TIME:SECONDS - start_time > cfg["MAX_ASCENT_TIME"] {
         log_warn("ASCENT", "Ascent time guard exceeded. Releasing controls.").
         SET mission_active TO FALSE.
@@ -567,9 +575,18 @@ UNTIL NOT mission_active {
         LOCAL hud_mode IS "ASCENT-S1".
         LOCAL hud_fuel IS s1_fuel.
         LOCAL hud_tgo IS t_go_meco.
-        IF fsm["current_state"] = "ST_S2_CLEARANCE" OR
-           fsm["current_state"] = "ST_S2_UPEG" OR
-           fsm["current_state"] = "ST_SECO_SETTLE" {
+        LOCAL hud_ctx IS "".
+        LOCAL hud_lvl IS "NONE".
+        IF fsm["current_state"] = "ST_WAIT_STAGING" {
+            SET hud_ctx TO "MECO LOCKED - PRESS [SPACE] TO STAGE".
+            SET hud_lvl TO "WARN".
+        } ELSE IF fsm["current_state"] = "ST_S2_CLEARANCE" {
+            SET hud_mode TO "UPEG-S2".
+            SET hud_fuel TO SHIP:MASS.
+            SET hud_tgo TO upeg_state["t_go"].
+            SET hud_ctx TO "RCS ULLAGE ACTIVE - CLEARING INTERSTAGE".
+            SET hud_lvl TO "GO".
+        } ELSE IF fsm["current_state"] = "ST_S2_UPEG" OR fsm["current_state"] = "ST_SECO_SETTLE" {
             SET hud_mode TO "UPEG-S2".
             SET hud_fuel TO SHIP:MASS.
             IF fsm["current_state"] = "ST_SECO_SETTLE" {
@@ -577,9 +594,16 @@ UNTIL NOT mission_active {
             } ELSE {
                 SET hud_tgo TO upeg_state["t_go"].
             }
+            SET hud_ctx TO "Orbit " + ROUND(SHIP:OBT:PERIAPSIS / 1000.0, 1) + " x " +
+                           ROUND(SHIP:OBT:APOAPSIS / 1000.0, 1) + " km | Inc " +
+                           ROUND(SHIP:OBT:INCLINATION, 2) + " deg".
+            SET hud_lvl TO "GO".
         }
         render_hud(fsm["current_state"], radar_alt, vert_speed, horiz_speed,
                    ascent_throttle, hud_mode, hud_fuel, hud_tgo).
+        update_flight_hud_gui(flight_hud, fsm["current_state"], hud_mode,
+                              radar_alt, vert_speed, horiz_speed,
+                              ascent_throttle, hud_fuel, hud_tgo, hud_ctx, hud_lvl).
     }
     WAIT 0.02.
 }
@@ -592,4 +616,5 @@ UNLOCK THROTTLE.
 UNLOCK STEERING.
 STEERINGMANAGER:RESETTODEFAULT().
 SET CONFIG:IPU TO old_ipu.
+close_flight_hud_gui(flight_hud).
 log_info("ASCENT", "Ascent guidance terminated. All flight locks released.").
