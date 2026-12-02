@@ -34,7 +34,7 @@ nav_order: 1
 Download the latest `kOS-Falcon-GNC-v*.zip` from [GitHub Releases](https://github.com/tthirteenttt/kOS-Falcon-GNC/releases) and copy the files into your KSP directory:
 
 1. Copy `GameData/kOS-Falcon-GNC/` into `<KSP_ROOT>/GameData/`.
-2. Copy everything inside `Ships/Script/` (including `assets/gui/` 9-slice PNGs and `config/LZ.txt`) into `<KSP_ROOT>/Ships/Script/` (kOS Archive `0:/`).
+2. Copy everything inside `Ships/Script/` into `<KSP_ROOT>/Ships/Script/` (kOS Archive `0:/`).
 3. Copy `Ships/VAB/Falcon9ForRecoveryupdate.craft` into `<KSP_ROOT>/saves/<YourSave>/Ships/VAB/`.
 
 ### Upgrading from v1.x or Legacy Manual RO Packs

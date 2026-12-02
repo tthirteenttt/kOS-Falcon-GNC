@@ -31,7 +31,7 @@ Arrange your staging list in the following order (already configured in `Falcon9
 | Stage | Triggered By | Contents & Notes |
 | :---: | :--- | :--- |
 | **Stage 5** | Auto (`ascent.ks`) | Stage 1 `Merlin1D++` cluster ignition + Stage 1 Cold Gas Thrusters |
-| **Stage 4** | **Manual (`SPACE`)** | Launch Clamp / Transporter Erector release — **press `SPACE` as soon as possible after ignition** so liftoff timing matches the digital twin |
+| **Stage 4** | **Manual (`SPACE`)** | Launch Clamp / Transporter Erector release — **press `SPACE` as soon as possible after ignition** so liftoff timing matches the pre-flight prediction |
 | **Stage 3** | **Manual (`SPACE`)** | Interstage decoupler **ONLY** — keep this separate from MVac ignition so Stage 2 can perform 2.0 s of RCS ullage and safely clear the interstage |
 | **Stage 2** | Auto (`ascent.ks`) | Stage 2 `Merlin1DVac+` ignition + Stage 2 RCS |
 | **Stage 1** | **Manual (`SPACE`)** | Payload fairing jettison (press `SPACE` after the `91 km` altitude reminder) |
@@ -42,6 +42,6 @@ Arrange your staging list in the following order (already configured in `Falcon9
 ## 3. kOS Processor Placement & MechJeb Check
 
 1. Place **two** kOS CPUs on the rocket:
-   - **Stage 2 CPU** (on the Payload Adapter or upper stage): runs `RUN falcongnc.` on the pad for mission setup, digital twin prediction, and ascent through SECO.
+   - **Stage 2 CPU** (on the Payload Adapter or upper stage): runs `RUN falcongnc.` on the pad for mission setup, landing prediction, and ascent through SECO.
    - **Stage 1 CPU** (on the Interstage): runs `RUN falcongnc.` after switching back to Stage 1 via **FMRS** for autonomous recovery.
 2. **Disable MechJeb Utilities**: Before launch, make sure **all MechJeb limiters and helpers are turned OFF** — especially *Limit Q*, *Limit Acceleration*, *Min Throttle*, *Prevent Overheats*, *Auto-Stage*, and *Use RCS for Ullage*. Any active MechJeb utility will override kOS throttle/staging/RCS commands and degrade trajectory and landing accuracy.

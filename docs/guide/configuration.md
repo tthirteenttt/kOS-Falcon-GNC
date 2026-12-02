@@ -6,7 +6,7 @@ nav_order: 3
 
 # Configuration Reference
 
-In **v2.0.0**, all primary mission parameters (orbit, `LAN_MODE`, `RECOVERY_MODE`, `MECO_MASS`, `TARGET_PITCH_END`, `DECK_ELEVATION`, and RTLS pad coordinates) can be edited directly inside the **`RUN falcongnc.`** SpaceX Mission Control GUI. Saving or estimating in the GUI writes clean, human-readable `.ks` files back to `Ships/Script/config/`, preserving every advanced parameter below.
+In **v2.0.0**, all primary mission parameters (orbit, `LAN_MODE`, `RECOVERY_MODE`, `MECO_MASS`, `TARGET_PITCH_END`, `DECK_ELEVATION`, and RTLS pad coordinates) can be edited directly inside the **`RUN falcongnc.`** Mission Control GUI. Saving or estimating in the GUI writes clean `.ks` files back to `Ships/Script/config/`, preserving every advanced parameter below.
 
 ---
 
@@ -71,8 +71,8 @@ LZ-4
 | :--- | :---: | :---: | :--- |
 | `DECK_ELEVATION` | `5.5 m` | `0.0 m` | Set ASDS to `0.0` for water landings without a barge. |
 | `COAST_ENTRY_ALT` | `68,000 m` | `58,000 m` | Nominal entry burn interface altitude. |
-| `EB_MAX_ENTRY_ALT` | `74,000 m` | — | Upper cap for automatic ASDS entry altitude lift on steep/heavy reentries (prevents `36 km` floor clipping). |
-| `EB_TARGET_END_ALT` | `40,500 m` | — | Minimum target EB cutoff altitude used by the dynamic floor guard. |
+| `EB_MAX_ENTRY_ALT` | `74,000 m` | — | Upper cap for automatic ASDS entry altitude lift on steep/heavy reentries (keeps cutoff above `36 km`). |
+| `EB_TARGET_END_ALT` | `40,500 m` | — | Minimum target entry-burn cutoff altitude used to calculate altitude lift. |
 | `EB_WINDOW_BIAS` | `0.58` | — | ASDS placement fraction inside `[near, far]` entry-burn window (`0.50` = midpoint; `0.58` adds extra shortening margin). |
 | `COAST_PITCH_DEG` | `25.0°` | `62.0°` | Pre-entry glide/coast pitch alignment. |
 | `EB_END_SPEED` | `800 m/s` | `700 m/s` | Target post-entry-burn velocity cutoff. |
