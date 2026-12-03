@@ -38,7 +38,7 @@ RUN falcongnc.
 ```
 
 屏幕上会自动弹出 **Mission Control GUI** 窗口：
-1. **填写目标轨道（`TARGET ORBIT`）**：输入近地点 `Pe (km)`、远地点 `Ap (km)`、倾角 `Inc (deg)`，并选择 `IGNORE`（立即发射）或 `FIXED`（自动加速等待目标 LAN 轨道面窗口）。
+1. **填写目标轨道（`TARGET ORBIT`）**：输入近地点 `Pe (km)`、远地点 `Ap (km)`、倾角 `Inc (deg)`，选择 `IGNORE`（立即发射）或 `FIXED`（自动加速等待目标 LAN 轨道面窗口），并可按需切换发射分支 **`Branch`**（`AUTO` / `NORTH` 北向升交点 / `SOUTH` 南向降交点 / `NEAREST` 在 `FIXED` LAN 下自动选最近窗口）。
 2. **填写一级与回收参数（`STAGE 1 & RECOVERY`）**：
    - 切换 **`ASDS DRONE SHIP`**（海上驳船）或 **`RTLS RETURN TO PAD`**（陆地返场），GUI 会自动同步写入两份配置，不会再出现模式不匹配。
    - 输入 `MECO (t)`（保守参考值：ASDS 约 **`170 t + 载荷质量`**，RTLS 约 **`210 t + 载荷质量`**）与末段仰角 `Pitch (deg)`（ASDS 建议 **`24°–28°`**，RTLS 建议 **`32°–38°`**）。

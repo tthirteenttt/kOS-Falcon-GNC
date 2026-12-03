@@ -38,7 +38,7 @@ RUN falcongnc.
 ```
 
 The **Mission Control GUI** opens automatically:
-1. **Target Orbit**: Enter `Pe (km)`, `Ap (km)`, `Inc (deg)`, and choose `IGNORE` (immediate launch) or `FIXED` LAN (auto-warps to the target orbital plane).
+1. **Target Orbit**: Enter `Pe (km)`, `Ap (km)`, `Inc (deg)`, choose `IGNORE` (immediate launch) or `FIXED` LAN (auto-warps to the target orbital plane), and select the launch **`Branch`** (`AUTO`, `NORTH`, `SOUTH`, or `NEAREST` for the sooner North/South window in `FIXED` LAN mode).
 2. **Stage 1 & Recovery**:
    - Choose **`ASDS DRONE SHIP`** or **`RTLS RETURN TO PAD`** (automatically syncs both `ascent_config.ks` and `recovery_config.ks`).
    - Enter `MECO (t)` (conservative starting values: **`170 t + payload`** for ASDS, **`210 t + payload`** for RTLS) and `Pitch (deg)` (**`24°–28°`** ASDS, **`32°–38°`** RTLS).

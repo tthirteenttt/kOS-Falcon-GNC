@@ -101,11 +101,23 @@ FUNCTION write_ascent_config_file {
     LOCAL s IS asc_cfg["STAGING"].
     LOCAL u IS asc_cfg["UPEG"].
 
+    LOCAL ls_val IS "AUTO".
+    IF p:HASKEY("LAUNCH_SOUTH") { SET ls_val TO p["LAUNCH_SOUTH"]. }
     LOCAL launch_south_expr IS ks_quote("AUTO").
-    IF p["LAUNCH_SOUTH"]:ISTYPE("Boolean") {
-        SET launch_south_expr TO bool_to_ks(p["LAUNCH_SOUTH"]).
+    IF ls_val:ISTYPE("Boolean") {
+        SET launch_south_expr TO bool_to_ks(ls_val).
     } ELSE {
-        SET launch_south_expr TO ks_quote(p["LAUNCH_SOUTH"]).
+        LOCAL ls_raw IS "" + ls_val.
+        LOCAL ls_up IS ls_raw:TOUPPER.
+        IF ls_up = "TRUE" OR ls_up = "SOUTH" {
+            SET launch_south_expr TO "TRUE".
+        } ELSE IF ls_up = "FALSE" OR ls_up = "NORTH" {
+            SET launch_south_expr TO "FALSE".
+        } ELSE IF ls_up = "NEAREST" {
+            SET launch_south_expr TO ks_quote("NEAREST").
+        } ELSE {
+            SET launch_south_expr TO ks_quote("AUTO").
+        }
     }
 
     LOCAL i4 IS "    ".

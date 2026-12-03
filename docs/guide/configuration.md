@@ -6,7 +6,7 @@ nav_order: 3
 
 # Configuration Reference
 
-In **v2.0.0**, all primary mission parameters (orbit, `LAN_MODE`, `RECOVERY_MODE`, `MECO_MASS`, `TARGET_PITCH_END`, `DECK_ELEVATION`, and RTLS pad coordinates) can be edited directly inside the **`RUN falcongnc.`** Mission Control GUI. Saving or estimating in the GUI writes clean `.ks` files back to `Ships/Script/config/`, preserving every advanced parameter below.
+In **v2.0.0**, all primary mission parameters (orbit, `LAN_MODE`, `LAUNCH_SOUTH` branch, `RECOVERY_MODE`, `MECO_MASS`, `TARGET_PITCH_END`, `DECK_ELEVATION`, and RTLS pad coordinates) can be edited directly inside the **`RUN falcongnc.`** Mission Control GUI. Saving or estimating in the GUI writes clean `.ks` files back to `Ships/Script/config/`, preserving every advanced parameter below.
 
 ---
 

@@ -69,15 +69,20 @@ FUNCTION resolve_launch_south_branch {
     LOCAL lat IS geo_pos:LAT.
     LOCAL eff_inc IS MAX(ABS(lat), MIN(180.0 - ABS(lat), ABS(inc_deg))).
 
-    IF south_mode = TRUE { RETURN TRUE. }
-    IF south_mode = FALSE { RETURN FALSE. }
+    IF south_mode:ISTYPE("Boolean") {
+        RETURN south_mode.
+    }
+    LOCAL sm_raw IS "" + south_mode.
+    LOCAL sm_up IS sm_raw:TOUPPER.
+    IF sm_up = "TRUE" OR sm_up = "SOUTH" { RETURN TRUE. }
+    IF sm_up = "FALSE" OR sm_up = "NORTH" { RETURN FALSE. }
 
     // Vandenberg high-inclination coastal range safety: force southbound
     IF lat > 32.0 AND lat < 36.0 AND geo_pos:LNG < -119.0 AND eff_inc > 60.0 {
         RETURN TRUE.
     }
 
-    IF is_fixed_lan AND south_mode = "NEAREST" {
+    IF is_fixed_lan AND sm_up = "NEAREST" {
         LOCAL w_asc IS compute_lan_window_status(inc_deg, tgt_lan, FALSE, lead_time_s).
         LOCAL w_desc IS compute_lan_window_status(inc_deg, tgt_lan, TRUE, lead_time_s).
         IF w_desc["T_WAIT"] < w_asc["T_WAIT"] {

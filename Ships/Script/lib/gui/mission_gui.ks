@@ -33,6 +33,21 @@ FUNCTION run_mission_setup_gui {
     IF tgt_o:HASKEY("LAN_MODE") { SET lan_mode TO tgt_o["LAN_MODE"]. }
     LOCAL auto_warp_val IS TRUE.
     IF tgt_o:HASKEY("AUTO_WARP") { SET auto_warp_val TO tgt_o["AUTO_WARP"]. }
+    LOCAL branch_mode IS "AUTO".
+    IF prof:HASKEY("LAUNCH_SOUTH") {
+        LOCAL raw_ls IS prof["LAUNCH_SOUTH"].
+        IF raw_ls:ISTYPE("Boolean") {
+            IF raw_ls { SET branch_mode TO "SOUTH". }
+            ELSE { SET branch_mode TO "NORTH". }
+        } ELSE {
+            LOCAL ls_raw IS "" + raw_ls.
+            LOCAL ls_up IS ls_raw:TOUPPER.
+            IF ls_up = "TRUE" OR ls_up = "SOUTH" { SET branch_mode TO "SOUTH". }
+            ELSE IF ls_up = "FALSE" OR ls_up = "NORTH" { SET branch_mode TO "NORTH". }
+            ELSE IF ls_up = "NEAREST" { SET branch_mode TO "NEAREST". }
+            ELSE { SET branch_mode TO "AUTO". }
+        }
+    }
     LOCAL deck_elev IS 5.5.
     IF rec_cfg:HASKEY("ASDS_PROFILE") AND rec_cfg["ASDS_PROFILE"]:HASKEY("DECK_ELEVATION") {
         SET deck_elev TO rec_cfg["ASDS_PROFILE"]["DECK_ELEVATION"].
@@ -51,6 +66,7 @@ FUNCTION run_mission_setup_gui {
     LOCAL state IS LEXICON(
         "REC_MODE", rec_mode,
         "LAN_MODE", lan_mode,
+        "BRANCH", branch_mode,
         "AUTO_WARP", auto_warp_val,
         "ACTION", "WAIT",
         "HAS_EST", FALSE,
@@ -109,6 +125,14 @@ FUNCTION run_mission_setup_gui {
     LOCAL chk_warp IS r_lan:ADDCHECKBOX("Auto Warp", auto_warp_val).
     SET chk_warp:STYLE:FONTSIZE TO 13.
     SET chk_warp:STYLE:WIDTH TO 102.
+
+    // Row: Launch Branch / Azimuth direction (AUTO / NORTH / SOUTH / NEAREST)
+    LOCAL r_br IS orb_card:ADDHLAYOUT().
+    sx_lbl(r_br, "Branch", 13, sx_col_muted(), "LEFT", 82).
+    LOCAL btn_br_auto IS sx_btn(r_br, "AUTO",    "SEG_ON",  76, 28, 12).
+    LOCAL btn_br_n    IS sx_btn(r_br, "NORTH",   "SEG_OFF", 82, 28, 12).
+    LOCAL btn_br_s    IS sx_btn(r_br, "SOUTH",   "SEG_OFF", 82, 28, 12).
+    LOCAL btn_br_near IS sx_btn(r_br, "NEAREST", "SEG_OFF", 96, 28, 12).
 
     // ---- Card B: Stage 1 & Recovery ----
     LOCAL rec_card IS pg_cfg:ADDVBOX().
@@ -218,6 +242,20 @@ FUNCTION run_mission_setup_gui {
             lan_box:HIDE().
         }
 
+        sx_set_btn_variant(btn_br_auto, "SEG_OFF").
+        sx_set_btn_variant(btn_br_n,    "SEG_OFF").
+        sx_set_btn_variant(btn_br_s,    "SEG_OFF").
+        sx_set_btn_variant(btn_br_near, "SEG_OFF").
+        IF state["BRANCH"] = "NORTH" {
+            sx_set_btn_variant(btn_br_n, "SEG_ON").
+        } ELSE IF state["BRANCH"] = "SOUTH" {
+            sx_set_btn_variant(btn_br_s, "SEG_ON").
+        } ELSE IF state["BRANCH"] = "NEAREST" {
+            sx_set_btn_variant(btn_br_near, "SEG_ON").
+        } ELSE {
+            sx_set_btn_variant(btn_br_auto, "SEG_ON").
+        }
+
         IF state["REC_MODE"] = "RTLS" {
             sx_set_btn_variant(btn_asds, "SEG_OFF").
             sx_set_btn_variant(btn_rtls, "SEG_ON").
@@ -295,6 +333,15 @@ FUNCTION run_mission_setup_gui {
         IF v_lead["OK"] { SET asc_cfg["TARGET_ORBIT"]["LAN_LEAD_TIME"] TO v_lead["VAL"]. }
         SET asc_cfg["TARGET_ORBIT"]["AUTO_WARP"] TO chk_warp:PRESSED.
         SET asc_cfg["ASCENT_PROFILE"]["TARGET_PITCH_END"] TO v_pit["VAL"].
+        IF state["BRANCH"] = "SOUTH" {
+            SET asc_cfg["ASCENT_PROFILE"]["LAUNCH_SOUTH"] TO TRUE.
+        } ELSE IF state["BRANCH"] = "NORTH" {
+            SET asc_cfg["ASCENT_PROFILE"]["LAUNCH_SOUTH"] TO FALSE.
+        } ELSE IF state["BRANCH"] = "NEAREST" {
+            SET asc_cfg["ASCENT_PROFILE"]["LAUNCH_SOUTH"] TO "NEAREST".
+        } ELSE {
+            SET asc_cfg["ASCENT_PROFILE"]["LAUNCH_SOUTH"] TO "AUTO".
+        }
 
         SET rec_cfg["RECOVERY_MODE"] TO state["REC_MODE"].
         IF v_deck["OK"] AND rec_cfg:HASKEY("ASDS_PROFILE") {
@@ -319,6 +366,16 @@ FUNCTION run_mission_setup_gui {
 
     SET btn_lan_ign:ONCLICK TO { SET state["LAN_MODE"] TO "IGNORE". refresh_mode_ui(). }.
     SET btn_lan_fix:ONCLICK TO { SET state["LAN_MODE"] TO "FIXED". refresh_mode_ui(). }.
+    SET btn_br_auto:ONCLICK TO { SET state["BRANCH"] TO "AUTO".    refresh_mode_ui(). }.
+    SET btn_br_n:ONCLICK    TO { SET state["BRANCH"] TO "NORTH".   refresh_mode_ui(). }.
+    SET btn_br_s:ONCLICK    TO { SET state["BRANCH"] TO "SOUTH".   refresh_mode_ui(). }.
+    SET btn_br_near:ONCLICK TO {
+        SET state["BRANCH"] TO "NEAREST".
+        IF state["LAN_MODE"] <> "FIXED" {
+            SET lbl_status:TEXT TO "<color=#8E96A4>NEAREST picks the sooner North/South window in FIXED LAN mode.</color>".
+        }
+        refresh_mode_ui().
+    }.
     SET btn_asds:ONCLICK TO { SET state["REC_MODE"] TO "ASDS". refresh_mode_ui(). }.
     SET btn_rtls:ONCLICK TO { SET state["REC_MODE"] TO "RTLS". refresh_mode_ui(). }.
 
