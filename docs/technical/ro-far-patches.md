@@ -12,7 +12,7 @@ Because upstream **Realism Overhaul** does not ship Tundra Exploration or Kerbal
 
 - **No File Overwrites**: `GameData/` contains only `kOS-Falcon-GNC/`; no upstream RO, Tundra, or KRE files are modified, and **zero `:FINAL` passes** are used.
 - **Layer 1 (`01`–`06`) — Base RO Conversion**: Guarded by `:HAS[~RSSROConfig[True]]` + an internal marker tag (`kOSFalconGNC_BaseRO`, cleaned in `:LAST[kOS-Falcon-GNC]`) so it coexists cleanly with any third-party RO pack.
-- **Layer 2 (`07`–`08`) — GNC Compatibility, FAR Grid Fins & Waterfall**: Ensures exact part calibration for `kOS-Falcon-GNC` (`:BEFORE[FerramAerospaceResearch]` grid fin conversion, 5° gimbal, 5 ignitions/TEATEB, separation force, S1/S2 RCS, UHF telemetry, and RO-scaled Waterfall plumes).
+- **Layer 2 (`07`–`08`) — GNC Compatibility, FAR Grid Fins & Waterfall**: Ensures exact part calibration for `kOS-Falcon-GNC` (`:BEFORE[FerramAerospaceResearch]` grid fin conversion, 5° gimbal, 4 ignitions/TEATEB, separation force, S1/S2 RCS, UHF telemetry, and RO-scaled Waterfall plumes).
 
 ---
 
@@ -39,8 +39,8 @@ Cross-checked against the **SpaceX Falcon User's Guide (Mar 2025)** and official
 | :--- | :--- | :--- |
 | **F9 / FH Core Diameter** | `3.66 m` (`3.7 m` nominal) | `rescaleFactor = 1.48` (`3.70 m`) |
 | **Stage 1 Propellant (`TE_19_F9_S1_Tank`)** | `~411 t` subcooled RP-1/LOX | `5.66 t` dry, `Cryogenic` `397,159.68 L` (`basemass = -1`) |
-| **Stage 1 Cluster (`TE_19_F9_S1_Engine`)** | 9x M1D++ `7,605–7,686 kN` SL / `8,227 kN` Vac (`288.5 / 311 s`) | `6.32 t` (9x `0.47 t` + `2.09 t` Octaweb), `All: 2970–8227.08 kN` / `Three: 990–2742.36 kN` / `Center: 330–914.12 kN`, `5` ignitions, `5°` gimbal |
+| **Stage 1 Cluster (`TE_19_F9_S1_Engine`)** | 9x M1D++ `7,605–7,686 kN` SL / `8,227 kN` Vac (`288.5 / 311 s`) | `6.32 t` (9x `0.47 t` + `2.09 t` Octaweb), `All: 2970–8227.08 kN` / `Three: 990–2742.36 kN` / `Center: 330–914.12 kN`, `4` ignitions, `5°` gimbal |
 | **Stage 1 Dry Stack (Matched to GNC Profile)** | `22.2–25.6 t` | `21.85 t` dry + CGT N2 ≈ **`22.2 t`** (matches `tundra_f9_profile.ks`) |
-| **Stage 2 Tank & MVac** | `92.7–107.5 t` prop, `3.9–4.0 t` dry, MVac `934–981 kN` / `348 s` (short `338 s`) | `3.0 t` tank (`101,325 L`), official `Merlin1` template (`Merlin1DVac+` `934.12 kN / 348 s` + `Merlin1DVac+_Short_Nozzle` `338 s / 5 ignitions`), total S2 dry `3.97 t` |
+| **Stage 2 Tank & MVac** | `92.7–107.5 t` prop, `3.9–4.0 t` dry, MVac `934–981 kN` / `348 s` (short `338 s`) | `3.0 t` tank (`101,325 L`), official `Merlin1` template (`Merlin1DVac+` `934.12 kN / 348 s` + `Merlin1DVac+_Short_Nozzle` `338 s / 4 ignitions`), total S2 dry `3.97 t` |
 | **Dragon 2 (`RodanV2`)** | `~7.7 t` dry w/ trunk, `2,562 kg` NTO/MMH, 8x `71 kN` SuperDraco, 16x `400 N` Draco, 2x drogues + 4x `35 m` mains, `2 kW` trunk solar | `7.66 t` total dry, `568 kN` SuperDraco (`280/240 s`), `0.4 kN` Draco (`300/110 s`), RealChute `7.8 m` / `70 m` equiv. dia (`~7 m/s` splashdown), `2.0 kW` trunk solar |
 | **Falcon 1 & Falcon 9 v1.0** | F1 `1.68 m` dia (M1A/1C + Kestrel); F9 v1.0 `333 t` GLOM (9x M1C + M1CVac) | F1 `1.344x` (`20.9 kL` / `4.15 kL`, RO `Merlin1` + `Kestrel`); F9 v1.0 `1.48x` (`235 kL` / `48 kL`, 9x `Merlin1C` + `Merlin1CVac`) |

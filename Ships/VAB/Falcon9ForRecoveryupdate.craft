@@ -2162,8 +2162,8 @@ PART
 	RESOURCE
 	{
 		name = TEATEB
-		amount = 5
-		maxAmount = 5
+		amount = 4
+		maxAmount = 4
 		flowState = True
 		isTweakable = True
 		hideFlow = False
@@ -4390,7 +4390,7 @@ PART
 		isEnabled = True
 		autoCutoff = True
 		ignited = False
-		ignitions = 5
+		ignitions = 4
 		partSeed = -1
 		calculatedResiduals = 0.0080000000000000002
 		independentThrottle = False
@@ -4468,7 +4468,7 @@ PART
 		isEnabled = True
 		autoCutoff = True
 		ignited = False
-		ignitions = 5
+		ignitions = 4
 		partSeed = -1
 		calculatedResiduals = 0.0080000000000000002
 		independentThrottle = False
@@ -4546,7 +4546,7 @@ PART
 		isEnabled = True
 		autoCutoff = True
 		ignited = False
-		ignitions = 5
+		ignitions = 4
 		partSeed = -1
 		calculatedResiduals = 0.0080000000000000002
 		independentThrottle = False
@@ -5104,8 +5104,8 @@ PART
 	RESOURCE
 	{
 		name = TEATEB
-		amount = 5
-		maxAmount = 5
+		amount = 4
+		maxAmount = 4
 		flowState = True
 		isTweakable = True
 		hideFlow = False
