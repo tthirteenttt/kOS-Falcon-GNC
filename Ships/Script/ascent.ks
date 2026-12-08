@@ -244,9 +244,17 @@ LOCAL go_south IS resolve_launch_south_branch(
     is_fixed_lan
 ).
 
+LOCAL lan_aborted IS FALSE.
 IF is_fixed_lan AND SHIP:ALTITUDE < 1000.0 AND SHIP:VELOCITY:SURFACE:MAG < 5.0 {
-    wait_for_lan_window(tgt_orbit["INCLINATION"], tgt_lan, go_south, lan_lead, auto_warp).
+    LOCAL lan_ok IS wait_for_lan_window(
+        tgt_orbit["INCLINATION"], tgt_lan, go_south, lan_lead, auto_warp,
+        flight_hud, s1_prop
+    ).
     CLEARSCREEN.
+    IF NOT lan_ok {
+        SET lan_aborted TO TRUE.
+        log_warn("ASCENT", "LAN window wait aborted by user.").
+    }
 }
 
 LOCAL start_time IS TIME:SECONDS.
@@ -298,7 +306,7 @@ LOCAL s2_rcs_active IS TRUE.
 LOCAL s2_throt_cap IS 1.0.
 LOCAL seco_hold_attitude IS ascent_steering.
 LOCAL seco_time IS 0.0.
-LOCAL mission_active IS TRUE.
+LOCAL mission_active IS (NOT lan_aborted).
 
 UNTIL NOT mission_active {
     // Hard interlock: keep RCS strictly OFF until Stage 1 / Stage 2 physical separation.

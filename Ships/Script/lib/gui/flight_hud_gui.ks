@@ -15,24 +15,22 @@ RUNONCEPATH("0:/lib/gui/gui_skin.ks").
 
 GLOBAL ACTIVE_HUD_GUI IS FALSE.
 
-FUNCTION pad2_int {
-    PARAMETER n_val.
-    LOCAL iv IS FLOOR(MAX(0, n_val)).
-    IF iv < 10 { RETURN "0" + iv. }
-    RETURN "" + iv.
-}
-
 FUNCTION format_mission_clock {
     PARAMETER met_sec.
-    LOCAL tot IS FLOOR(MAX(0, met_sec)).
-    LOCAL hrs IS FLOOR(tot / 3600).
-    LOCAL mins IS FLOOR(MOD(tot, 3600) / 60).
-    LOCAL secs IS MOD(tot, 60).
-    RETURN "T+ " + pad2_int(hrs) + ":" + pad2_int(mins) + ":" + pad2_int(secs).
+    RETURN sx_format_clock("T+ ", met_sec, FALSE).
+}
+
+FUNCTION format_countdown_clock {
+    PARAMETER rem_sec.
+    RETURN sx_format_clock("T- ", rem_sec, TRUE).
 }
 
 FUNCTION resolve_spacex_timeline {
     PARAMETER fsm_phase, mode_str, radar_alt.
+
+    IF fsm_phase = "ST_LAN_WAIT" {
+        RETURN LIST("STARTUP", "LAN WAIT", "LIFTOFF").
+    }
 
     IF mode_str = "UPEG-S2" {
         IF fsm_phase = "ST_S2_CLEARANCE" {
@@ -323,7 +321,7 @@ FUNCTION push_flight_hud_log {
 }
 
 FUNCTION update_flight_hud_gui {
-    PARAMETER hud, fsm_phase, mode_str, radar_alt, vert_speed, horiz_speed, throt_val, prop_left, t_go_val, ctx_text IS "", ctx_level IS "NONE".
+    PARAMETER hud, fsm_phase, mode_str, radar_alt, vert_speed, horiz_speed, throt_val, prop_left, t_go_val, ctx_text IS "", ctx_level IS "NONE", clk_override IS "", sub_override IS "".
 
     // 1. Auto-switch between S1 5-panel bar and S2 3-panel symmetrical bar
     LOCAL want_s2 IS (mode_str = "UPEG-S2").
@@ -345,6 +343,7 @@ FUNCTION update_flight_hud_gui {
     }
 
     LOCAL clk_str IS format_mission_clock(MISSIONTIME).
+    IF clk_override:LENGTH > 0 { SET clk_str TO clk_override. }
     LOCAL phase_short IS fsm_phase:REPLACE("ST_", ""):REPLACE("ASCENT_GRAVITY_TURN", "GRAVITY_TURN").
 
     // Format Altitude for SpaceX ring
@@ -363,7 +362,11 @@ FUNCTION update_flight_hud_gui {
 
     // Minimized Pill Mode
     IF hud["MINIMIZED"] {
-        SET hud["PILL_LBL"]:TEXT TO clk_str + "  |  " + phase_short + "  |  " + alt_num + " " + alt_unit.
+        IF fsm_phase = "ST_LAN_WAIT" AND sub_override:LENGTH > 0 {
+            SET hud["PILL_LBL"]:TEXT TO clk_str + "  |  " + sub_override.
+        } ELSE {
+            SET hud["PILL_LBL"]:TEXT TO clk_str + "  |  " + phase_short + "  |  " + alt_num + " " + alt_unit.
+        }
         RETURN.
     }
 
@@ -409,10 +412,14 @@ FUNCTION update_flight_hud_gui {
     SET hud["LBL_TL_NEXT"]:TEXT TO tl[2].
     SET hud["LBL_CLOCK"]:TEXT TO "<b>" + clk_str + "</b>".
 
-    LOCAL stage_tag IS "STAGE 1".
-    IF want_s2 { SET stage_tag TO "STAGE 2". }
-    ELSE IF mode_str = "ASDS" OR mode_str = "RTLS" { SET stage_tag TO "BOOSTER " + mode_str. }
-    SET hud["LBL_SUB"]:TEXT TO stage_tag + "   |   T-GO " + ROUND(MAX(0.0, t_go_val), 1) + " s".
+    IF sub_override:LENGTH > 0 {
+        SET hud["LBL_SUB"]:TEXT TO sub_override.
+    } ELSE {
+        LOCAL stage_tag IS "STAGE 1".
+        IF want_s2 { SET stage_tag TO "STAGE 2". }
+        ELSE IF mode_str = "ASDS" OR mode_str = "RTLS" { SET stage_tag TO "BOOSTER " + mode_str. }
+        SET hud["LBL_SUB"]:TEXT TO stage_tag + "   |   T-GO " + ROUND(MAX(0.0, t_go_val), 1) + " s".
+    }
 
     // 5. Update Collapsible GNC Console Drawer (only when open!)
     IF hud["DRAWER_OPEN"] {

@@ -92,12 +92,17 @@ FUNCTION resolve_launch_south_branch {
     RETURN FALSE.
 }
 
-// Launchpad LAN wait loop (monotonic target_ut + live RAILSRATELIST safe warp)
+// Launchpad LAN wait loop (monotonic target_ut + live RAILSRATELIST safe warp + live GUI T- countdown)
 FUNCTION wait_for_lan_window {
-    PARAMETER inc_deg, tgt_lan, go_south, lead_time_s, auto_warp.
+    PARAMETER inc_deg, tgt_lan, go_south, lead_time_s, auto_warp, hud_ref IS FALSE, s1_prop_t IS 0.0.
 
     LOCAL branch_str IS "ASCENDING (North)".
-    IF go_south { SET branch_str TO "DESCENDING (South)". }
+    LOCAL branch_short IS "North".
+    IF go_south {
+        SET branch_str TO "DESCENDING (South)".
+        SET branch_short TO "South".
+    }
+    LOCAL has_hud IS (hud_ref:ISTYPE("Lexicon") AND hud_ref:HASKEY("WIN")).
 
     CLEARSCREEN.
     PRINT "==================================================" AT(0, 0).
@@ -113,7 +118,7 @@ FUNCTION wait_for_lan_window {
     }
     PRINT "--------------------------------------------------" AT(0, 8).
 
-IF KUNIVERSE:TIMEWARP:MODE <> "RAILS" {
+    IF KUNIVERSE:TIMEWARP:MODE <> "RAILS" {
         SET KUNIVERSE:TIMEWARP:MODE TO "RAILS".
         WAIT 0.
     }
@@ -123,7 +128,15 @@ IF KUNIVERSE:TIMEWARP:MODE <> "RAILS" {
     LOCAL target_ut IS TIME:SECONDS + init_st["T_WAIT"].
 
     LOCAL in_window IS FALSE.
+    LOCAL hud_tick IS 0.
     UNTIL in_window {
+        IF has_hud AND hud_ref["ABORT_REQ"] {
+            IF KUNIVERSE:TIMEWARP:WARP > 0 {
+                KUNIVERSE:TIMEWARP:CANCELWARP().
+            }
+            RETURN FALSE.
+        }
+
         LOCAL st IS compute_lan_window_status(inc_deg, tgt_lan, go_south, lead_time_s).
         LOCAL t_rem IS target_ut - TIME:SECONDS.
 
@@ -137,12 +150,25 @@ IF KUNIVERSE:TIMEWARP:MODE <> "RAILS" {
         LOCAL hrs IS FLOOR(t_disp / 3600.0).
         LOCAL mins IS FLOOR(MOD(t_disp, 3600.0) / 60.0).
         LOCAL secs IS ROUND(MOD(t_disp, 60.0), 1).
+        LOCAL warp_rate_int IS ROUND(KUNIVERSE:TIMEWARP:RATE, 0).
 
         PRINT "Current Pad LAN    : " + ROUND(st["CUR_LAN"], 3) + " deg        " AT(0, 9).
         PRINT "Launch Trigger LAN : " + ROUND(st["LAUNCH_LAN"], 3) + " deg        " AT(0, 10).
         PRINT "Delta LAN to Go    : " + ROUND(st["DELTA_LAN"], 3) + " deg        " AT(0, 11).
         PRINT "Window T-Minus     : " + hrs + "h " + mins + "m " + secs + "s (" + ROUND(t_disp, 1) + " s)      " AT(0, 12).
-        PRINT "Time Warp Rate     : " + ROUND(KUNIVERSE:TIMEWARP:RATE, 0) + "x (Lv " + KUNIVERSE:TIMEWARP:WARP + ")        " AT(0, 13).
+        PRINT "Time Warp Rate     : " + warp_rate_int + "x (Lv " + KUNIVERSE:TIMEWARP:WARP + ")        " AT(0, 13).
+
+        IF has_hud AND MOD(hud_tick, 3) = 0 {
+            LOCAL cd_clk IS format_countdown_clock(t_disp).
+            LOCAL cd_sub IS "FIXED LAN " + ROUND(wrap_360(tgt_lan), 2) + " deg  |  WARP " + warp_rate_int + "x".
+            LOCAL cd_ctx IS "LAN Window (" + branch_short + ")  |  dLAN: " + ROUND(st["DELTA_LAN"], 2) + " deg  |  Warp: " + warp_rate_int + "x".
+            update_flight_hud_gui(
+                hud_ref, "ST_LAN_WAIT", "ASCENT-S1",
+                0.0, 0.0, 0.0, 0.0, s1_prop_t, t_disp,
+                cd_ctx, "GO", cd_clk, cd_sub
+            ).
+        }
+        SET hud_tick TO hud_tick + 1.
 
         IF t_rem <= 0.5 {
             IF KUNIVERSE:TIMEWARP:WARP > 0 {
@@ -191,5 +217,13 @@ IF KUNIVERSE:TIMEWARP:MODE <> "RAILS" {
     }
 
     PRINT ">>> LAN WINDOW REACHED! PROCEEDING TO IGNITION <<<" AT(0, 15).
+    IF has_hud {
+        update_flight_hud_gui(
+            hud_ref, "ST_PRELAUNCH", "ASCENT-S1",
+            0.0, 0.0, 0.0, 0.0, s1_prop_t, 0.0,
+            "LAN window reached! Proceeding to ignition...", "GO", "T- 00:00:00", "STAGE 1  |  IGNITION"
+        ).
+    }
     WAIT 0.5.
+    RETURN TRUE.
 }

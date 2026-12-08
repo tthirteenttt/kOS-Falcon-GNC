@@ -8,6 +8,7 @@
 
 RUNONCEPATH("0:/lib/gui/gui_skin.ks").
 RUNONCEPATH("0:/lib/gui/config_io.ks").
+RUNONCEPATH("0:/lib/guidance/lan_window.ks").
 
 FUNCTION bind_lz_preset_btn {
     PARAMETER btn, tf_lat, tf_lng, lat_str, lng_str.
@@ -125,6 +126,7 @@ FUNCTION run_mission_setup_gui {
     LOCAL chk_warp IS r_lan:ADDCHECKBOX("Auto Warp", auto_warp_val).
     SET chk_warp:STYLE:FONTSIZE TO 13.
     SET chk_warp:STYLE:WIDTH TO 102.
+    LOCAL lbl_lan_win IS sx_lbl(lan_box, "Window: T- --:--:--", 12, sx_col_cyan(), "LEFT").
 
     // Row: Launch Branch / Azimuth direction (AUTO / NORTH / SOUTH / NEAREST)
     LOCAL r_br IS orb_card:ADDHLAYOUT().
@@ -390,7 +392,30 @@ FUNCTION run_mission_setup_gui {
     win:SHOW().
 
     // ---- Interactive Pad Event Loop (all disk I/O runs safely outside ONCLICK triggers) ----
+    LOCAL win_tick IS 0.
     UNTIL state["ACTION"] <> "WAIT" {
+        IF state["LAN_MODE"] = "FIXED" AND MOD(win_tick, 5) = 0 {
+            LOCAL w_inc  IS parse_gui_scalar(tf_inc:TEXT, 28.6).
+            LOCAL w_lan  IS parse_gui_scalar(tf_lan:TEXT, 0.0).
+            LOCAL w_lead IS parse_gui_scalar(tf_lead:TEXT, 150.0).
+            IF w_inc["OK"] AND w_lan["OK"] AND w_lead["OK"] {
+                LOCAL w_ls IS "AUTO".
+                IF state["BRANCH"] = "SOUTH" { SET w_ls TO TRUE. }
+                ELSE IF state["BRANCH"] = "NORTH" { SET w_ls TO FALSE. }
+                ELSE IF state["BRANCH"] = "NEAREST" { SET w_ls TO "NEAREST". }
+                LOCAL w_gs IS resolve_launch_south_branch(
+                    SHIP:GEOPOSITION, w_inc["VAL"], w_ls, w_lan["VAL"], w_lead["VAL"], TRUE
+                ).
+                LOCAL w_st IS compute_lan_window_status(w_inc["VAL"], w_lan["VAL"], w_gs, w_lead["VAL"]).
+                LOCAL w_br IS "North".
+                IF w_gs { SET w_br TO "South". }
+                LOCAL w_clk IS sx_format_clock("T- ", w_st["T_WAIT"], TRUE).
+                SET lbl_lan_win:TEXT TO "Window: " + w_clk + "  |  " + w_br + "  |  dLAN " + ROUND(w_st["DELTA_LAN"], 2) + " deg".
+            } ELSE {
+                SET lbl_lan_win:TEXT TO "Window: enter valid Inc / LAN / Lead".
+            }
+        }
+        SET win_tick TO win_tick + 1.
         IF state["LAUNCH_REQ"] {
             SET state["LAUNCH_REQ"] TO FALSE.
             IF apply_and_save_inputs() {

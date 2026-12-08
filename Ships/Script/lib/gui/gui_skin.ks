@@ -14,6 +14,23 @@ FUNCTION sx_set_rect {
     SET r_obj:BOTTOM TO b_px.
 }
 
+FUNCTION sx_pad2 {
+    PARAMETER n_val.
+    LOCAL iv IS FLOOR(MAX(0, n_val)).
+    IF iv < 10 { RETURN "0" + iv. }
+    RETURN "" + iv.
+}
+
+FUNCTION sx_format_clock {
+    PARAMETER prefix, sec_val, use_ceil IS FALSE.
+    LOCAL tot IS FLOOR(MAX(0.0, sec_val)).
+    IF use_ceil { SET tot TO CEILING(MAX(0.0, sec_val)). }
+    LOCAL hrs IS FLOOR(tot / 3600).
+    LOCAL mins IS FLOOR(MOD(tot, 3600) / 60).
+    LOCAL secs IS MOD(tot, 60).
+    RETURN prefix + sx_pad2(hrs) + ":" + sx_pad2(mins) + ":" + sx_pad2(secs).
+}
+
 FUNCTION sx_col_white { RETURN RGBA(0.96, 0.98, 1.00, 1.0). }
 FUNCTION sx_col_muted { RETURN RGBA(0.62, 0.70, 0.80, 1.0). }
 FUNCTION sx_col_label { RETURN RGBA(0.52, 0.62, 0.74, 1.0). }
