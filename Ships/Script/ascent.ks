@@ -74,6 +74,16 @@ FUNCTION disable_s2_gimbal_roll {
     }
 }
 
+// Explicitly shut down all active liquid engines at SECO so RealFuels cannot consume
+// a spurious extra ignition/TEATEB on throttle unlock, control neutralize, or stray input.
+FUNCTION shutdown_active_engines {
+    FOR eng_item IN SHIP:ENGINES {
+        IF eng_item:IGNITION AND eng_item:ALLOWSHUTDOWN {
+            eng_item:SHUTDOWN.
+        }
+    }
+}
+
 // Suppress staged S1 RCS modules during ascent burn so passive mods (e.g. MechJeb AutoRCSUllaging)
 // cannot re-enable RCS during engine spool-up; track exact part UIDs to restore safely at MECO.
 // Guard with ISTYPE("RCS") because hybrid engine+RCS payload parts appear as EngineValue in SHIP:RCS.
@@ -285,6 +295,7 @@ LOCAL wait_notice_printed IS FALSE.
 LOCAL prev_phys_warp IS 1.0.
 LOCAL s2_pid_reset_time IS 0.0.
 LOCAL s2_rcs_active IS TRUE.
+LOCAL s2_throt_cap IS 1.0.
 LOCAL seco_hold_attitude IS ascent_steering.
 LOCAL seco_time IS 0.0.
 LOCAL mission_active IS TRUE.
@@ -405,6 +416,7 @@ UNTIL NOT mission_active {
 
         IF mass_hit OR reserve_hit {
             SET ascent_throttle TO 0.0.
+            SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
             SET meco_hold_attitude TO make_ascent_attitude(launch_azimuth, cmd_pitch_smooth).
             SET ascent_steering TO meco_hold_attitude.
             SET mass_at_meco TO SHIP:MASS.
@@ -485,6 +497,7 @@ UNTIL NOT mission_active {
                 SET SHIP:CONTROL:FORE TO 0.0.
                 disable_s2_gimbal_roll().
                 SET s2_rcs_active TO RCS.
+                SET s2_throt_cap TO 1.0.
                 SET upeg_state TO init_upeg(tgt_orbit, cfg["UPEG"]["MAX_BURN_TIME"]).
                 log_info("ASCENT", "MVac thrust stable. Handing over to UPEG closed-loop guidance.").
                 transition_fsm(fsm, "ST_S2_UPEG").
@@ -494,7 +507,15 @@ UNTIL NOT mission_active {
     // 5. S2 UPEG closed-loop orbital insertion
     ELSE IF fsm["current_state"] = "ST_S2_UPEG" {
         LOCAL s2_tgo IS upeg_state["t_go"].
-        SET ascent_throttle TO clamp((s2_tgo - 1.0) / 3.5, 0.01, 1.0).
+        // Keep floor at 0.05 (10x above RealFuels 0.005 throttleClamp) and ramp down
+        // monotonically so live-thrust t_go feedback cannot bounce throttle near SECO.
+        LOCAL s2_raw_throt IS clamp((s2_tgo - 1.0) / 3.5, 0.05, 1.0).
+        IF s2_tgo < 4.5 {
+            SET s2_throt_cap TO MIN(s2_throt_cap, s2_raw_throt).
+            SET ascent_throttle TO s2_throt_cap.
+        } ELSE {
+            SET ascent_throttle TO 1.0.
+        }
         SET ascent_steering TO step_upeg_guidance(upeg_state, dt).
 
         // Schedule MVac TVC torque factor smoothly with live acceleration a0 = F/m
@@ -544,12 +565,13 @@ UNTIL NOT mission_active {
         IF upeg_state["cutoff"] {
             SET ascent_throttle TO 0.0.
             SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
+            shutdown_active_engines().
             IF NOT RCS { RCS ON. }
             SET seco_hold_attitude TO LOOKDIRUP(SHIP:FACING:VECTOR, SHIP:FACING:TOPVECTOR).
             SET ascent_steering TO seco_hold_attitude.
             configure_s2_seco_settle_steering().
             SET seco_time TO TIME:SECONDS.
-            log_info("UPEG", "SECO commanded (" + upeg_state["cutoff_reason"] + "). Settling residual rates...").
+            log_info("UPEG", "SECO commanded (" + upeg_state["cutoff_reason"] + "). MVac shut down; settling residual rates...").
             transition_fsm(fsm, "ST_SECO_SETTLE").
         }
     }
@@ -618,10 +640,13 @@ UNTIL NOT mission_active {
 }
 
 restore_suppressed_rcs_modules(s1_suppressed_rcs).
+SET ascent_throttle TO 0.0.
 SET SHIP:CONTROL:FORE TO 0.0.
 SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
+WAIT 0.
 SET SHIP:CONTROL:NEUTRALIZE TO TRUE.
 UNLOCK THROTTLE.
+SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
 UNLOCK STEERING.
 STEERINGMANAGER:RESETTODEFAULT().
 SET CONFIG:IPU TO old_ipu.
