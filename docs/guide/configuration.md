@@ -71,11 +71,13 @@ LZ-4
 | :--- | :---: | :---: | :--- |
 | `DECK_ELEVATION` | `5.5 m` | `0.0 m` | Set ASDS to `0.0` for water landings without a barge. |
 | `COAST_ENTRY_ALT` | `68,000 m` | `58,000 m` | Nominal entry burn interface altitude. |
-| `EB_MAX_ENTRY_ALT` | `74,000 m` | — | Upper cap for automatic ASDS entry altitude lift on steep/heavy reentries (keeps cutoff above `36 km`). |
-| `EB_TARGET_END_ALT` | `40,500 m` | — | Minimum target entry-burn cutoff altitude used to calculate altitude lift. |
+| `EB_MAX_ENTRY_ALT` | `74,000 m` | `64,000 m` | Upper cap for automatic entry altitude lift on steep/heavy reentries (keeps cutoff above `36 km`). |
+| `EB_TARGET_END_ALT` | `40,500 m` | `37,500 m` | Minimum target entry-burn cutoff altitude used to calculate altitude lift. |
 | `EB_WINDOW_BIAS` | `0.58` | — | ASDS placement fraction inside `[near, far]` entry-burn window (`0.50` = midpoint; `0.58` adds extra shortening margin). |
 | `COAST_PITCH_DEG` | `25.0°` | `62.0°` | Pre-entry glide/coast pitch alignment. |
-| `EB_END_SPEED` | `800 m/s` | `700 m/s` | Target post-entry-burn velocity cutoff. |
+| `BB_AIM_EB_END_SPEED` | — | `760 m/s` | Nominal RTLS post-entry-burn velocity targeted by boostback and 2-DOF entry burn pitch guidance. |
+| `EB_END_SPEED` | `800 m/s` | `660 m/s` | Hard lower entry-burn velocity floor (overflow margin for large overshoots). |
+| `EB_MAX_SAFE_SPEED` | `1,250 m/s` | `760 m/s` | Maximum allowed velocity for range-based entry-burn cutoff (caps peak Max-Q and G-load). |
 | `EB_MIN_LANDING_PROP_T` | `4.6 t` | `4.6 t` | Hard propellant reserve floor protected for terminal hoverslam. |
 | `GLIDE_MAX_AOA` | `16.0°` | `16.5°` | Mode-specific aerodynamic glide AoA ceiling. |
 | `AERO.RCS_Q_CUTOFF` | `0.09 atm` | `0.09 atm` | Dynamic pressure above which glide RCS shuts off (hysteresis re-enable `< 0.06 atm`). |

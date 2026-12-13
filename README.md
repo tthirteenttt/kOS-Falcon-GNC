@@ -12,7 +12,7 @@ Autonomous Falcon 9 Block 5 (`Ghidorah 9`) launch, upper-stage orbital insertion
 
 ---
 
-## Key Features (v2.0.0)
+## Key Features (v2.0.1)
 
 - **Unified Mission Control GUI (`falcongnc.ks`)** — Configure target orbit, ASDS/RTLS recovery mode, and run pre-flight landing predictions directly from a single in-game window.
 - **Flight & Recovery Telemetry HUD** — Real-time altitude/speed/mass gauges, timeline bar, live 4-state Octaweb engine cluster display (`9 / 3 / 1 / 0`), and collapsible event log.

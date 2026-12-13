@@ -74,16 +74,6 @@ FUNCTION disable_s2_gimbal_roll {
     }
 }
 
-// Explicitly shut down all active liquid engines at SECO so RealFuels cannot consume
-// a spurious extra ignition/TEATEB on throttle unlock, control neutralize, or stray input.
-FUNCTION shutdown_active_engines {
-    FOR eng_item IN SHIP:ENGINES {
-        IF eng_item:IGNITION AND eng_item:ALLOWSHUTDOWN {
-            eng_item:SHUTDOWN.
-        }
-    }
-}
-
 // Suppress staged S1 RCS modules during ascent burn so passive mods (e.g. MechJeb AutoRCSUllaging)
 // cannot re-enable RCS during engine spool-up; track exact part UIDs to restore safely at MECO.
 // Guard with ISTYPE("RCS") because hybrid engine+RCS payload parts appear as EngineValue in SHIP:RCS.
@@ -292,6 +282,7 @@ LOCAL prev_mass IS SHIP:MASS.
 LOCAL prev_time IS TIME:SECONDS.
 LOCAL hud_time IS 0.0.
 LOCAL meco_time IS 0.0.
+LOCAL meco_pilot_zeroed IS FALSE.
 LOCAL stage_at_meco IS SHIP:STAGENUM.
 LOCAL mass_at_meco IS SHIP:MASS.
 LOCAL meco_hold_attitude IS ascent_steering.
@@ -423,8 +414,12 @@ UNTIL NOT mission_active {
         }
 
         IF mass_hit OR reserve_hit {
+            // Do NOT touch PILOTMAINTHROTTLE on the same tick as SET ascent_throttle TO 0.0:
+            // PILOTMAINTHROTTLE writes vessel.ctrlState.mainThrottle = 0 immediately while
+            // LOCK THROTTLE's ThrottleManager still holds the stale 0.20 value until next tick,
+            // creating a 1-frame 0 -> 0.20 -> 0 bounce that consumes an extra RealFuels ignition.
             SET ascent_throttle TO 0.0.
-            SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
+            SET meco_pilot_zeroed TO FALSE.
             SET meco_hold_attitude TO make_ascent_attitude(launch_azimuth, cmd_pitch_smooth).
             SET ascent_steering TO meco_hold_attitude.
             SET mass_at_meco TO SHIP:MASS.
@@ -443,9 +438,16 @@ UNTIL NOT mission_active {
         SET ascent_throttle TO 0.0.
         SET ascent_steering TO meco_hold_attitude.
 
-        // Re-arm suppressed S1 RCS once throttle has been zeroed for >= 0.2 s
-        IF s1_suppressed_rcs:LENGTH > 0 AND (TIME:SECONDS - meco_time) >= 0.2 {
-            restore_suppressed_rcs_modules(s1_suppressed_rcs).
+        // Once LOCK THROTTLE has flushed 0.0 for >= 0.2 s (~10 ticks), safely zero pilot throttle
+        // (clearing any stray keypress before FMRS split) and re-arm suppressed S1 RCS.
+        IF (TIME:SECONDS - meco_time) >= 0.2 {
+            IF NOT meco_pilot_zeroed {
+                SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
+                SET meco_pilot_zeroed TO TRUE.
+            }
+            IF s1_suppressed_rcs:LENGTH > 0 {
+                restore_suppressed_rcs_modules(s1_suppressed_rcs).
+            }
         }
 
         IF NOT wait_notice_printed {
@@ -571,15 +573,16 @@ UNTIL NOT mission_active {
         }
 
         IF upeg_state["cutoff"] {
+            // Monotonic LOCK THROTTLE zeroing (never write PILOTMAINTHROTTLE on the cutoff tick):
+            // prevents the 1-frame 0 -> stale -> 0 RealFuels ignition bounce while keeping MVac
+            // armed at 0% throttle for immediate circularization or maneuver node burns.
             SET ascent_throttle TO 0.0.
-            SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
-            shutdown_active_engines().
             IF NOT RCS { RCS ON. }
             SET seco_hold_attitude TO LOOKDIRUP(SHIP:FACING:VECTOR, SHIP:FACING:TOPVECTOR).
             SET ascent_steering TO seco_hold_attitude.
             configure_s2_seco_settle_steering().
             SET seco_time TO TIME:SECONDS.
-            log_info("UPEG", "SECO commanded (" + upeg_state["cutoff_reason"] + "). MVac shut down; settling residual rates...").
+            log_info("UPEG", "SECO commanded (" + upeg_state["cutoff_reason"] + "). Settling residual rates...").
             transition_fsm(fsm, "ST_SECO_SETTLE").
         }
     }
@@ -650,6 +653,10 @@ UNTIL NOT mission_active {
 restore_suppressed_rcs_modules(s1_suppressed_rcs).
 SET ascent_throttle TO 0.0.
 SET SHIP:CONTROL:FORE TO 0.0.
+// Flush LOCK THROTTLE -> ThrottleManager -> vessel.ctrlState.mainThrottle (2 physics ticks)
+// BEFORE writing PILOTMAINTHROTTLE so even a mid-burn GUI abort cannot bounce throttle.
+WAIT 0.
+WAIT 0.
 SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
 WAIT 0.
 SET SHIP:CONTROL:NEUTRALIZE TO TRUE.

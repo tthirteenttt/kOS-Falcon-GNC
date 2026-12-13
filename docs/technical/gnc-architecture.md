@@ -6,7 +6,7 @@ nav_order: 1
 
 # GNC & Software Architecture
 
-## Repository & Script Layout (v2.0.0)
+## Repository & Script Layout (v2.0.1)
 
 ```text
 Ships/Script/                         # kOS Archive root (0:/)
@@ -48,7 +48,7 @@ Ships/Script/                         # kOS Archive root (0:/)
 
 ### 2. Pre-Flight RK4 Trajectory Predictor (`asds_calculator.ks`, `predictor_rk4.ks`)
 - Models RealFuels `ThreeLanding` engine spool-up lag (`SPOOL_UP_TIME = 3.85 s`) explicitly in time rather than a fixed altitude offset, matching live flight entry-burn cutoffs to `< 1 km` across `24°–28°` lofted profiles.
-- Uses a shared function `compute_eb_entry_alt_lift(...)` in `aero_atmo.ks` (called by both `asds_calculator.ks` and `recovery.ks`) to automatically lift ASDS entry-burn ignition altitude (`68 km → up to 74 km`) whenever steep or heavy reentries would otherwise drop below the `36 km` minimum cutoff altitude.
+- Uses a shared function `compute_eb_entry_alt_lift(...)` in `aero_atmo.ks` (called by both `asds_calculator.ks` and `recovery.ks`) to automatically lift entry-burn ignition altitude (`68 → up to 74 km` for ASDS; `58 → up to 64 km` for steep RTLS in `ST_COAST`) whenever high-energy reentries would otherwise clip the `36 km` minimum cutoff altitude.
 - Places ASDS inside the `[near, far]` entry-burn window using `EB_WINDOW_BIAS = 0.58` for extra overshoot shortening margin while keeping generous stretching margin.
 
 ### 3. Ascent & Closed-Loop UPEG (`ascent.ks`, `upeg_guide.ks`)
@@ -61,6 +61,8 @@ Ships/Script/                         # kOS Archive root (0:/)
 ST_FLIP ─▶ [ST_BOOSTBACK (RTLS)] ─▶ ST_COAST ─▶ ST_ENTRY_BURN ─▶ ST_AERO_GLIDE ─▶ ST_LANDING_BURN ─▶ ST_TOUCHDOWN
 ```
 
+- **RTLS Fast-Flip & TVC Arrest (`boostback_guide.ks`)**: Uses raw body-frame cold-gas rotation over zenith (`16°/s`), automatic aft-thruster ullage settling, and predictive 3-engine early ignition (`~14 s` flip-to-ignition) with seamless TVC handover once thrust reaches `250 kN`.
+- **2-DOF RTLS Entry Burn (`recovery.ks`)**: Decouples reentry velocity control (dual-progress throttle feathering to `760 m/s` for lower Max-Q and G-load) from downrange targeting (bidirectional `±12°` pitch guidance driven by predicted terminal overshoot, smoothly attenuated across `0.015–0.035 atm` dynamic pressure).
 - **Stowed Grid-Fin Lock (`gridfin_mixer.ks`)**: Locks stowed fins to `0°` during ascent and unlocks `Ctrl Deflect = 25` upon deployment in `ST_COAST`.
 - **Dynamic-Pressure RCS Cutoff (`rcs_controller.ks`)**: Shuts off cold-gas RCS above `RCS_Q_CUTOFF` (`0.09 atm`) during `ST_AERO_GLIDE` (re-enables below `0.06 atm` and during low-speed hoverslam).
 - **Aero + TVC Hoverslam (`hoverslam_guide.ks`)**: Accounts for powered subsonic normal force (`CN_ALPHA_LAND = 3.9`) and retropropulsion drag (`CD_POWERED = 0.14`), deploys landing legs at `180 m`, and locks strictly vertical below `12 m` for sub-meter touchdown precision.

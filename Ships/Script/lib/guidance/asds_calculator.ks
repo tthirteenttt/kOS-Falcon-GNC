@@ -376,10 +376,14 @@ FUNCTION run_preflight_asds_digital_twin {
     } ELSE IF asc_cfg["RECOVERY_MODE"] = "RTLS" AND rec_cfg:HASKEY("RTLS_PROFILE") {
         LOCAL rp IS rec_cfg["RTLS_PROFILE"].
         IF rp:HASKEY("EB_END_SPEED")          { SET eb_min_spd TO rp["EB_END_SPEED"]. }
+        IF rp:HASKEY("EB_MAX_SAFE_SPEED")     { SET eb_max_safe TO rp["EB_MAX_SAFE_SPEED"]. }
         IF rp:HASKEY("EB_MIN_LANDING_PROP_T") { SET eb_min_prop TO rp["EB_MIN_LANDING_PROP_T"]. }
         IF rp:HASKEY("COAST_ENTRY_ALT")       { SET coast_entry_alt TO rp["COAST_ENTRY_ALT"]. }
         SET base_entry_alt TO coast_entry_alt.
-        SET eb_max_entry_alt TO coast_entry_alt.
+        SET eb_max_entry_alt TO MAX(base_entry_alt, 64000.0).
+        SET eb_target_end_alt TO 37500.0.
+        IF rp:HASKEY("EB_MAX_ENTRY_ALT")      { SET eb_max_entry_alt TO MAX(base_entry_alt, rp["EB_MAX_ENTRY_ALT"]). }
+        IF rp:HASKEY("EB_TARGET_END_ALT")     { SET eb_target_end_alt TO rp["EB_TARGET_END_ALT"]. }
     }
     SET sim_guide_cfg["COAST_ENTRY_ALT"] TO coast_entry_alt.
     SET sim_guide_cfg["EB_MIN_LANDING_PROP_T"] TO eb_min_prop.

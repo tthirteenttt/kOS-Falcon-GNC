@@ -88,10 +88,16 @@ FUNCTION set_engine_mode {
         RETURN.
     }
 
-    // Ignition-count safety interlock: zero throttle and wait 0.25 s before mode switch
+    // Ignition-count safety interlock: flush LOCK THROTTLE through ThrottleManager & OnFlyByWire
+    // (2 physics ticks) BEFORE touching PILOTMAINTHROTTLE, then wait 0.25 s before mode switch.
     IF DEFINED rec_throttle {
         SET rec_throttle TO 0.0.
     }
+    IF DEFINED ascent_throttle {
+        SET ascent_throttle TO 0.0.
+    }
+    WAIT 0.
+    WAIT 0.
     SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
     WAIT 0.25.
 

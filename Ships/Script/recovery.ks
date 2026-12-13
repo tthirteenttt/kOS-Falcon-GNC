@@ -74,10 +74,12 @@ FUNCTION resolve_mode_profile {
         RETURN LEXICON(
             "DECK_ELEVATION", 0.0,
             "COAST_ENTRY_ALT", 58000.0,
+            "EB_MAX_ENTRY_ALT", 64000.0,
+            "EB_TARGET_END_ALT", 37500.0,
             "COAST_PITCH_DEG", 62.0,
-            "BB_AIM_EB_END_SPEED", 750.0,
-            "EB_END_SPEED", 700.0,
-            "EB_MAX_SAFE_SPEED", 1050.0,
+            "BB_AIM_EB_END_SPEED", 760.0,
+            "EB_END_SPEED", 660.0,
+            "EB_MAX_SAFE_SPEED", 760.0,
             "EB_TAILOFF_TAU_S", 0.35,
             "EB_MIN_LANDING_PROP_T", 4.6,
             "GLIDE_RCS_Q_CUTOFF", 0.09,
@@ -128,6 +130,7 @@ log_info("INIT", "==================================================").
 
 UNLOCK ALL.
 SAS OFF.
+SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
 SET rec_throttle TO 0.0.
 SET rec_steering TO SHIP:UP:VECTOR.
 LOCK THROTTLE TO rec_throttle.
@@ -142,6 +145,11 @@ LOCAL eb_max_entry_alt IS base_entry_alt.
 LOCAL eb_target_end_alt IS 40500.0.
 IF recovery_mode <> "RTLS" {
     SET eb_max_entry_alt TO MAX(base_entry_alt, 74000.0).
+    IF mode_prof:HASKEY("EB_MAX_ENTRY_ALT")  { SET eb_max_entry_alt TO MAX(base_entry_alt, mode_prof["EB_MAX_ENTRY_ALT"]). }
+    IF mode_prof:HASKEY("EB_TARGET_END_ALT") { SET eb_target_end_alt TO mode_prof["EB_TARGET_END_ALT"]. }
+} ELSE {
+    SET eb_max_entry_alt TO MAX(base_entry_alt, 64000.0).
+    SET eb_target_end_alt TO 37500.0.
     IF mode_prof:HASKEY("EB_MAX_ENTRY_ALT")  { SET eb_max_entry_alt TO MAX(base_entry_alt, mode_prof["EB_MAX_ENTRY_ALT"]). }
     IF mode_prof:HASKEY("EB_TARGET_END_ALT") { SET eb_target_end_alt TO mode_prof["EB_TARGET_END_ALT"]. }
 }
@@ -202,12 +210,13 @@ FOR rcs_item IN SHIP:RCS {
         }
     }
 }
+LOCAL raw_flip_active IS FALSE.
 IF recovery_mode = "RTLS" AND initial_state = "ST_FLIP" {
-    SET STEERINGMANAGER:MAXSTOPPINGTIME TO 4.5.
-    SET STEERINGMANAGER:PITCHTS TO 1.8.
-    SET STEERINGMANAGER:YAWTS TO 1.8.
-    SET STEERINGMANAGER:PITCHPID:KP TO 1.4.
-    SET STEERINGMANAGER:YAWPID:KP TO 1.4.
+    // Use direct body-frame raw CGT fast-flip (zero SteeringManager antipodal/windup overshoot)
+    // and hand back to TVC-tuned SteeringManager once 3x Merlin thrust >= 250 kN.
+    UNLOCK STEERING.
+    release_raw_flip_control().
+    SET raw_flip_active TO TRUE.
 }
 
 LOCAL max_aoa IS MAX(0.1, MIN(aero_cfg["MAX_AOA_DEG"], 18.0)).
@@ -220,9 +229,16 @@ LOCAL bb_state IS init_boostback_state().
 LOCAL pred_flight_time IS 150.0.
 GLOBAL pred_lead_m IS 0.0.
 LOCAL pred_glide_rad_m IS 2000.0.
-LOCAL eb_dr_dv IS 22.0.
+LOCAL eb_dr_dv IS CHOOSE 8.0 IF recovery_mode = "RTLS" ELSE 22.0.
 LOCAL eb_pred_v IS -1.0.
 LOCAL eb_pred_over IS 0.0.
+LOCAL eb_drdv_seeded IS FALSE.
+LOCAL eb_delta_deg IS 0.0.
+LOCAL eb_delta_prev IS 0.0.
+LOCAL eb_last_throt IS guide["ENTRY_BURN_THROTTLE"].
+LOCAL coast_eb_pred_valid IS FALSE.
+LOCAL coast_eb_pred_geo IS SHIP:GEOPOSITION.
+LOCAL coast_eb_pred_v_end IS 0.0.
 
 log_info("INIT", "Mode: " + recovery_mode + " | Entry Alt: " + ROUND(guide["COAST_ENTRY_ALT"]/1000.0, 1) +
                  " km | State: " + initial_state + " | Prop: " + ROUND(get_usable_main_prop_mass(), 2) + " t").
@@ -306,17 +322,21 @@ UNTIL NOT mission_active {
         IF pred_ok AND pred_result:HASKEY("GLIDE_RADIUS_M") {
             SET pred_glide_rad_m TO pred_result["GLIDE_RADIUS_M"].
         }
-        // Dynamic ASDS floor guard: lift COAST_ENTRY_ALT before atmospheric interface
-        // when predicted full EB would drop below safe margin above the 36 km floor.
-        IF recovery_mode <> "RTLS" AND pred_ok AND
-           (cur_st = "ST_FLIP" OR cur_st = "ST_COAST") AND
+        // Dynamic floor guard: lift COAST_ENTRY_ALT before atmospheric interface when predicted
+        // full EB would drop below safe margin above the 36 km floor (ASDS: ST_FLIP/ST_COAST;
+        // RTLS: ST_COAST only after boostback locks in the actual steep reentry trajectory).
+        LOCAL allow_eb_lift IS (
+            (recovery_mode <> "RTLS" AND (cur_st = "ST_FLIP" OR cur_st = "ST_COAST")) OR
+            (recovery_mode = "RTLS" AND cur_st = "ST_COAST")
+        ).
+        IF allow_eb_lift AND pred_ok AND
            SHIP:ALTITUDE > (guide["COAST_ENTRY_ALT"] + 2500.0) AND
            eb_max_entry_alt > base_entry_alt {
             LOCAL lifted_alt IS compute_eb_entry_alt_lift(
                 guide["COAST_ENTRY_ALT"],
                 pred_result["EB_END_ALT"],
                 pred_result["EB_END_SPD"],
-                guide["ENTRY_BURN_END_SPEED"],
+                run_guide["ENTRY_BURN_END_SPEED"],
                 pred_result["EB_END_REASON"],
                 base_entry_alt,
                 MIN(eb_max_entry_alt, SHIP:ALTITUDE - 1500.0),
@@ -329,18 +349,48 @@ UNTIL NOT mission_active {
                                      ROUND(pred_result["EB_END_ALT"] / 1000.0, 1) + " km).").
             }
         }
+        IF cur_st = "ST_COAST" AND pred_ok AND
+           pred_result:HASKEY("EB_END_SPD") AND pred_result["EB_END_SPD"] > 100.0 {
+            SET coast_eb_pred_geo TO pred_geo.
+            SET coast_eb_pred_v_end TO pred_result["EB_END_SPD"].
+            SET coast_eb_pred_valid TO TRUE.
+        }
         SET bb_state["DV_SINCE_PRED"] TO V(0, 0, 0).
         IF cur_st = "ST_ENTRY_BURN" AND pred_ok {
             LOCAL v_srf_now IS SHIP:VELOCITY:SURFACE:MAG.
             LOCAL cur_over_raw IS -1.0 * ((target_landing_geo:POSITION - pred_geo:POSITION) * vh_coast_dir).
-            IF eb_pred_v > 0.0 AND (eb_pred_v - v_srf_now) > 3.0 {
+            IF (NOT eb_drdv_seeded) AND coast_eb_pred_valid {
+                LOCAL over_with_eb IS -1.0 * ((target_landing_geo:POSITION - coast_eb_pred_geo:POSITION) * vh_coast_dir).
+                LOCAL dv_eb_pred IS v_srf_now - coast_eb_pred_v_end.
+                LOCAL dr_eb_pred IS cur_over_raw - over_with_eb.
+                IF dv_eb_pred > 50.0 AND dr_eb_pred > 50.0 {
+                    SET eb_dr_dv TO clamp(dr_eb_pred / dv_eb_pred, 2.0, 35.0).
+                    log_info("RECOVERY", "Seeded EB (dR/dv)_retro = " + ROUND(eb_dr_dv, 2) + " m/(m/s) from RK4 diff.").
+                }
+                SET eb_drdv_seeded TO TRUE.
+            }
+            IF eb_pred_v > 0.0 AND (eb_pred_v - v_srf_now) > 3.0 AND SHIP:THRUST > 500.0 {
                 LOCAL raw_drdv IS (eb_pred_over - cur_over_raw) / (eb_pred_v - v_srf_now).
-                IF raw_drdv > 5.0 AND raw_drdv < 60.0 {
-                    SET eb_dr_dv TO eb_dr_dv * 0.65 + clamp(raw_drdv, 8.0, 45.0) * 0.35.
+                IF recovery_mode = "RTLS" {
+                    LOCAL gamma_meas IS ARCTAN2(MAX(0.0, -vert_speed), MAX(1.0, horiz_speed)).
+                    LOCAL cos_g_meas IS COS(gamma_meas).
+                    LOCAL cos_gd_meas IS COS(gamma_meas - eb_delta_prev).
+                    LOCAL cos_d_meas IS COS(eb_delta_prev).
+                    IF raw_drdv > 1.0 AND raw_drdv < 60.0 AND cos_gd_meas > 0.25 AND
+                       ABS(eb_delta_prev) < 8.0 AND eb_last_throt > 0.35 {
+                        LOCAL deproj_ratio IS clamp((cos_g_meas * cos_d_meas) / cos_gd_meas, 0.55, 1.80).
+                        LOCAL est_retro_drdv IS raw_drdv * deproj_ratio.
+                        SET eb_dr_dv TO eb_dr_dv * 0.70 + clamp(est_retro_drdv, 2.0, 45.0) * 0.30.
+                    }
+                } ELSE {
+                    IF raw_drdv > 5.0 AND raw_drdv < 60.0 {
+                        SET eb_dr_dv TO eb_dr_dv * 0.65 + clamp(raw_drdv, 5.0, 45.0) * 0.35.
+                    }
                 }
             }
             SET eb_pred_v TO v_srf_now.
             SET eb_pred_over TO cur_over_raw.
+            SET eb_delta_prev TO eb_delta_deg.
         }
         SET pred_time TO TIME:SECONDS.
         IF NOT pred_ok AND NOT pred_warned {
@@ -368,7 +418,7 @@ UNTIL NOT mission_active {
                 transition_fsm(fsm, "ST_COAST").
             }
         } ELSE {
-            IF NOT entry_mode_set AND state_elapsed > 0.2 {
+            IF NOT entry_mode_set {
                 set_engine_mode_three().
                 SET entry_mode_set TO TRUE.
             }
@@ -377,13 +427,19 @@ UNTIL NOT mission_active {
             SET high_steer_vec TO flip_bb_vec.
             SET rec_steering TO make_glide_attitude(flip_bb_vec).
 
-            LOCAL flip_py_omega IS vxcl(SHIP:FACING:VECTOR, SHIP:ANGULARVEL):MAG * (180.0 / CONSTANT:PI).
+            IF NOT raw_flip_active {
+                UNLOCK STEERING.
+                release_raw_flip_control().
+                SET raw_flip_active TO TRUE.
+            }
 
-            IF state_elapsed > 1.5 AND VANG(SHIP:FACING:VECTOR, flip_bb_vec) < 30.0 AND flip_py_omega < 18.0 {
-                configure_steering_vacuum(sm_cfg).
-                log_info("RECOVERY", "RTLS fast flip ready (err=" +
-                         ROUND(VANG(SHIP:FACING:VECTOR, flip_bb_vec), 1) + " deg, pyRate=" +
-                         ROUND(flip_py_omega, 1) + " deg/s). Early boostback ignition!").
+            LOCAL flip_res IS step_rtls_fast_flip(flip_bb_vec, bb_state, FALSE, entry_mode_set, state_elapsed).
+
+            IF flip_res["TRIGGER_IGN"] {
+                log_info("RECOVERY", "RTLS predictive early ignition (err=" +
+                         ROUND(flip_res["ERR_DEG"], 1) + " deg, wClose=" +
+                         ROUND(flip_res["W_CLOSE_DEG"], 1) + " deg/s, stab=" +
+                         ROUND(flip_res["FUEL_STAB"], 2) + "). Spooling 3x Merlin!").
                 transition_fsm(fsm, "ST_BOOSTBACK").
             }
         }
@@ -391,11 +447,31 @@ UNTIL NOT mission_active {
     ELSE IF fsm["current_state"] = "ST_BOOSTBACK" {
         IF recovery_mode = "RTLS" {
             LOCAL bb_cmd IS step_boostback_guidance(
-                target_landing_geo, pred_geo, pred_flight_time, dt, bb_state
+                target_landing_geo, pred_geo, pred_flight_time, dt, bb_state, raw_flip_active
             ).
             SET high_steer_vec TO bb_cmd["STEER_VEC"].
             SET rec_steering TO make_glide_attitude(bb_cmd["STEER_VEC"]).
             SET rec_throttle TO bb_cmd["THROTTLE"].
+
+            IF raw_flip_active {
+                LOCAL bb_burn_el IS 0.0.
+                IF bb_state["IGNITION_LATCHED"] {
+                    SET bb_burn_el TO TIME:SECONDS - bb_state["IGNITION_TIME"].
+                }
+                IF SHIP:THRUST >= 250.0 OR bb_burn_el > 5.0 {
+                    // 3x Merlin TVC online (>= 250 kN -> 1550-4300 kN*m): crisp handover to SteeringManager
+                    release_raw_flip_control().
+                    SET raw_flip_active TO FALSE.
+                    SET bb_state["TVC_HANDED_OVER"] TO TRUE.
+                    LOCK STEERING TO rec_steering.
+                    configure_steering_boostback(sm_cfg).
+                    log_info("BOOSTBACK", "3x Merlin TVC live (" + ROUND(SHIP:THRUST, 0) + " kN @ err " +
+                             ROUND(VANG(SHIP:FACING:VECTOR, bb_cmd["STEER_VEC"]), 1) + " deg). TVC flip-arrest active!").
+                } ELSE {
+                    // Turbopump spool-up (< 250 kN): hold free inertial coast & ullage until TVC arrives
+                    step_rtls_fast_flip(bb_cmd["STEER_VEC"], bb_state, TRUE, TRUE, state_elapsed).
+                }
+            }
 
             LOCAL min_bb_prop IS 7.6.
             IF mode_prof:HASKEY("EB_MIN_LANDING_PROP_T") {
@@ -405,6 +481,12 @@ UNTIL NOT mission_active {
 
             IF bb_cmd["CUTOFF"] OR bb_fuel_floor OR state_elapsed > 90.0 {
                 SET rec_throttle TO 0.0.
+                IF raw_flip_active {
+                    release_raw_flip_control().
+                    SET raw_flip_active TO FALSE.
+                    LOCK STEERING TO rec_steering.
+                }
+                configure_steering_vacuum(sm_cfg).
                 SET STEERINGMANAGER:MAXSTOPPINGTIME TO 2.5.
                 SET rtls_coast_braking TO FALSE.
                 IF bb_fuel_floor {
@@ -416,6 +498,11 @@ UNTIL NOT mission_active {
             }
         } ELSE {
             SET rec_throttle TO 0.0.
+            IF raw_flip_active {
+                release_raw_flip_control().
+                SET raw_flip_active TO FALSE.
+                LOCK STEERING TO rec_steering.
+            }
             log_info("RECOVERY", "ASDS mode skipping boostback. Entering coast.").
             transition_fsm(fsm, "ST_COAST").
         }
@@ -446,6 +533,11 @@ UNTIL NOT mission_active {
         IF SHIP:ALTITUDE < guide["COAST_ENTRY_ALT"] AND state_elapsed > 1.0 {
             IF recovery_mode = "RTLS" { SET STEERINGMANAGER:MAXSTOPPINGTIME TO 1.2. }
             SET eb_pred_v TO -1.0.
+            SET eb_drdv_seeded TO FALSE.
+            SET eb_delta_deg TO 0.0.
+            SET eb_delta_prev TO 0.0.
+            SET eb_last_throt TO guide["ENTRY_BURN_THROTTLE"].
+            SET pred_time TO 0.0.
             log_info("RECOVERY", "Entering atmospheric interface. Preparing entry burn.").
             transition_fsm(fsm, "ST_ENTRY_BURN").
         }
@@ -462,52 +554,83 @@ UNTIL NOT mission_active {
         LOCAL downrange_overshoot IS -1.0 * (miss_vec * horiz_vel_dir).
         LOCAL crossrange_err IS miss_vec * cross_vel_dir.
 
-        LOCAL eb_steer IS retro_vec.
-        IF pred_ok AND ABS(crossrange_err) > 50.0 AND
-           (SHIP:VELOCITY:SURFACE:MAG < 1550.0 OR downrange_overshoot < 15000.0) {
-            LOCAL cross_corr_deg IS clamp(crossrange_err * 0.003, -5.0, 5.0).
-            LOCAL cross_steer_axis IS safe_normalize(vxcl(retro_vec, cross_vel_dir), SHIP:NORTH:VECTOR).
-            SET eb_steer TO (eb_steer + cross_steer_axis * TAN(cross_corr_deg)):NORMALIZED.
-        }
-
-        IF recovery_mode = "RTLS" AND pred_ok AND downrange_overshoot > 350.0 AND dyn_q < 0.035 {
-            LOCAL pitch_brake_deg IS clamp((downrange_overshoot - 350.0) * 0.006, 0.0, 12.0).
-            LOCAL brake_pitch_axis IS safe_normalize(vxcl(retro_vec, -horiz_vel_dir), -SHIP:UP:VECTOR).
-            SET eb_steer TO (eb_steer + brake_pitch_axis * TAN(pitch_brake_deg)):NORMALIZED.
-        }
-
-        SET high_steer_vec TO eb_steer.
-        SET rec_steering TO make_glide_attitude(eb_steer, horiz_vel_dir).
-
-        // Dead-reckoned live overshoot + live TWR * dR/dv analytic tail-off lead
         LOCAL v_srf_mag IS SHIP:VELOCITY:SURFACE:MAG.
-        LOCAL live_over IS downrange_overshoot.
-        IF pred_ok AND eb_pred_v > 0.0 {
-            SET live_over TO downrange_overshoot - eb_dr_dv * MAX(0.0, eb_pred_v - v_srf_mag).
-        }
-
         LOCAL eb_tail_tau IS 0.35.
         IF mode_prof:HASKEY("EB_TAILOFF_TAU_S") {
             SET eb_tail_tau TO mode_prof["EB_TAILOFF_TAU_S"].
         }
         LOCAL a_live IS SHIP:THRUST / MAX(SHIP:MASS, 1.0).
-        LOCAL eb_lead IS eb_dr_dv * a_live * eb_tail_tau.
         LOCAL eb_max_safe_spd IS mode_prof["EB_MAX_SAFE_SPEED"].
-
         LOCAL eff_end_alt IS guide["ENTRY_BURN_END_ALT"].
         LOCAL eff_end_spd IS guide["ENTRY_BURN_END_SPEED"].
         LOCAL hs_lead IS compute_hoverslam_range_lead().
         LOCAL min_land_prop IS 4.6.
         IF mode_prof:HASKEY("EB_MIN_LANDING_PROP_T") { SET min_land_prop TO mode_prof["EB_MIN_LANDING_PROP_T"]. }
+        // Steep RTLS dive guard (gamma > 56 deg): prevent premature 1050 m/s cutoff on legacy configs
+        // when ample propellant margin exists, cutting peak Max-Q & G-load by ~40%.
+        IF recovery_mode = "RTLS" AND ABS(vert_speed) > (1.5 * horiz_speed) AND usable_prop_t > (min_land_prop + 3.0) {
+            SET eb_max_safe_spd TO MIN(eb_max_safe_spd, 780.0).
+        }
         LOCAL handoff_bias IS 15.0.
         IF aero_cfg:HASKEY("HANDOFF_OVERSHOOT_M") { SET handoff_bias TO aero_cfg["HANDOFF_OVERSHOOT_M"]. }
+        LOCAL target_over IS hs_lead + handoff_bias.
 
-        // Decoupled terminal throttle ramp-down down to RealFuels 36.1% idle (cmd=0.01)
-        LOCAL eb_throt IS guide["ENTRY_BURN_THROTTLE"].
-        IF pred_ok AND state_elapsed > 1.5 AND live_over < 2600.0 AND
-           (v_srf_mag < eb_max_safe_spd OR (v_srf_mag < eb_max_safe_spd + 160.0 AND SHIP:ALTITUDE > eff_end_alt + 4000.0)) {
-            SET eb_throt TO clamp(0.01 + ((live_over - eb_lead) / MAX(2600.0 - eb_lead, 500.0)) * (eb_throt - 0.01), 0.01, eb_throt).
+        // Live sensitivity projected along current deflected thrust angle (RTLS 2-DOF)
+        LOCAL gamma_now IS ARCTAN2(MAX(0.0, -vert_speed), MAX(1.0, horiz_speed)).
+        LOCAL drdv_live IS eb_dr_dv.
+        IF recovery_mode = "RTLS" {
+            SET drdv_live TO eb_dr_dv * clamp(COS(gamma_now - eb_delta_deg) / MAX(COS(gamma_now), 0.08), 0.15, 2.5).
         }
+        LOCAL live_over IS downrange_overshoot.
+        IF pred_ok AND eb_pred_v > 0.0 {
+            SET live_over TO downrange_overshoot - drdv_live * MAX(0.0, eb_pred_v - v_srf_mag).
+        }
+        LOCAL eb_lead IS drdv_live * a_live * eb_tail_tau.
+
+        LOCAL eb_steer IS retro_vec.
+        IF pred_ok AND ABS(crossrange_err) > 50.0 AND
+           (v_srf_mag < 1550.0 OR downrange_overshoot < 15000.0) {
+            LOCAL cross_corr_deg IS clamp(crossrange_err * 0.003, -5.0, 5.0).
+            LOCAL cross_steer_axis IS safe_normalize(vxcl(retro_vec, cross_vel_dir), SHIP:NORTH:VECTOR).
+            SET eb_steer TO (eb_steer + cross_steer_axis * TAN(cross_corr_deg)):NORMALIZED.
+        }
+
+        // RTLS 2-DOF predictive bidirectional pitch guidance:
+        //   DOF 1 (delta-V / throttle) regulates terminal velocity V_aim (Max-Q / G-load).
+        //   DOF 2 (bidirectional pitch delta in [-12, +12] deg) nulls predicted residual overshoot
+        //         e_{R,end} at V_aim, smoothly attenuated to 0 deg across dyn_q = [0.015, 0.035] atm.
+        IF recovery_mode = "RTLS" AND pred_ok {
+            LOCAL eb_err_end IS live_over - eb_dr_dv * MAX(0.0, v_srf_mag - eb_max_safe_spd) - target_over.
+            LOCAL raw_delta_deg IS 0.0.
+            IF eb_err_end > 250.0 {
+                SET raw_delta_deg TO clamp((eb_err_end - 250.0) * 0.005, 0.0, 12.0).
+            } ELSE IF eb_err_end < -250.0 {
+                SET raw_delta_deg TO clamp((eb_err_end + 250.0) * 0.005, -12.0, 0.0).
+            }
+            LOCAL eb_q_gate IS clamp((0.035 - dyn_q) / (0.035 - 0.015), 0.0, 1.0).
+            SET eb_delta_deg TO raw_delta_deg * eb_q_gate.
+            IF ABS(eb_delta_deg) > 0.05 {
+                LOCAL brake_pitch_axis IS safe_normalize(vxcl(retro_vec, -horiz_vel_dir), -SHIP:UP:VECTOR).
+                SET eb_steer TO (eb_steer + brake_pitch_axis * TAN(eb_delta_deg)):NORMALIZED.
+            }
+        } ELSE {
+            SET eb_delta_deg TO 0.0.
+        }
+
+        SET high_steer_vec TO eb_steer.
+        SET rec_steering TO make_glide_attitude(eb_steer, horiz_vel_dir).
+
+        // Dual-progress terminal throttle feathering down to RealFuels 36.1% idle (cmd=0.05):
+        // Governed by MAX(over_frac, speed_frac) so thrust never drops to idle prematurely while
+        // either speed or downrange overshoot still needs significant deceleration.
+        LOCAL eb_throt IS guide["ENTRY_BURN_THROTTLE"].
+        IF pred_ok AND state_elapsed > 1.5 {
+            LOCAL over_frac IS clamp((live_over - (target_over + eb_lead)) / 2200.0, 0.0, 1.0).
+            LOCAL speed_frac IS clamp((v_srf_mag - eb_max_safe_spd) / 80.0, 0.0, 1.0).
+            LOCAL eb_prog IS MAX(over_frac, speed_frac).
+            SET eb_throt TO clamp(0.05 + eb_prog * (eb_throt - 0.05), 0.05, eb_throt).
+        }
+        SET eb_last_throt TO eb_throt.
         SET rec_throttle TO eb_throt.
 
         IF recovery_mode = "RTLS" AND pred_ok AND
@@ -526,7 +649,7 @@ UNTIL NOT mission_active {
         LOCAL target_reached_safely IS (
             v_srf_mag < eb_max_safe_spd AND
             pred_ok AND
-            live_over <= (hs_lead + eb_lead + handoff_bias)
+            live_over <= (target_over + eb_lead)
         ).
 
         IF state_elapsed > 2.0 AND (hard_limit_reached OR target_reached_safely) {
@@ -668,9 +791,15 @@ UNTIL NOT mission_active {
     WAIT 0.02.
 }
 
+release_raw_flip_control().
 SET rec_throttle TO 0.0.
+// Flush LOCK THROTTLE -> ThrottleManager -> vessel.ctrlState.mainThrottle (2 physics ticks)
+// BEFORE touching PILOTMAINTHROTTLE so even a mid-burn GUI abort cannot bounce throttle.
+WAIT 0.
+WAIT 0.
 SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
 WAIT 0.
+SET SHIP:CONTROL:NEUTRALIZE TO TRUE.
 UNLOCK THROTTLE.
 SET SHIP:CONTROL:PILOTMAINTHROTTLE TO 0.0.
 UNLOCK STEERING.

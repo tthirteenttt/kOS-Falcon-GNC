@@ -143,10 +143,12 @@ SET RECOVERY_CONFIG TO LEXICON(
     "RTLS_PROFILE", LEXICON(
         "DECK_ELEVATION", 0.0,
         "COAST_ENTRY_ALT", 58000.0,
+        "EB_MAX_ENTRY_ALT", 64000.0,   // Upper cap (m ASL) for auto-lifted EB interface on very steep RTLS dives
+        "EB_TARGET_END_ALT", 37500.0,  // Target minimum EB cutoff altitude (m ASL) above 36 km floor
         "COAST_PITCH_DEG", 62.0,
-        "BB_AIM_EB_END_SPEED", 750.0,
-        "EB_END_SPEED", 700.0,
-        "EB_MAX_SAFE_SPEED", 1050.0,
+        "BB_AIM_EB_END_SPEED", 760.0,
+        "EB_END_SPEED", 660.0,
+        "EB_MAX_SAFE_SPEED", 760.0,
         "EB_TAILOFF_TAU_S", 0.35,
         "EB_MIN_LANDING_PROP_T", 4.6,
         "GLIDE_RCS_Q_CUTOFF", 0.09,

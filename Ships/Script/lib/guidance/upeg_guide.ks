@@ -327,8 +327,8 @@ FUNCTION step_upeg_guidance {
     }
     SET upeg_state["prev_steer"] TO smoothed_steer.
 
-    // 9. SECO energy & velocity convergence check (half-tick lead compensation)
-    LOCAL cutoff_lead_dv IS a_0 * 0.010.
+    // 9. SECO energy & velocity convergence check (1.25-tick lead compensating LOCK THROTTLE pipeline)
+    LOCAL cutoff_lead_dv IS a_0 * 0.025.
     LOCAL spec_energy IS 0.5 * (v_vec:SQRMAGNITUDE) - grav_mu / r_mag.
     LOCAL target_energy IS -grav_mu / (2.0 * upeg_state["a_tgt"]).
 

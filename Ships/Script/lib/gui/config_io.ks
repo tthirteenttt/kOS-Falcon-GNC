@@ -311,9 +311,16 @@ FUNCTION write_recovery_config_file {
     LOG ks_kv_num(i8, "GLIDE_PRED_DT", ROUND(ap["GLIDE_PRED_DT"], 2)) TO out_p.
     LOG ks_kv_num(i8, "GLIDE_PRED_STEPS", ROUND(ap["GLIDE_PRED_STEPS"], 0), FALSE) TO out_p.
     LOG "    )," TO out_p.
+    LOCAL rp_max_alt IS 64000.0.
+    IF rp:HASKEY("EB_MAX_ENTRY_ALT") { SET rp_max_alt TO rp["EB_MAX_ENTRY_ALT"]. }
+    LOCAL rp_tgt_alt IS 37500.0.
+    IF rp:HASKEY("EB_TARGET_END_ALT") { SET rp_tgt_alt TO rp["EB_TARGET_END_ALT"]. }
+
     LOG ks_kv_raw(i4, "RTLS_PROFILE", "LEXICON(", FALSE) TO out_p.
     LOG ks_kv_num(i8, "DECK_ELEVATION", ROUND(rp["DECK_ELEVATION"], 2)) TO out_p.
     LOG ks_kv_num(i8, "COAST_ENTRY_ALT", ROUND(rp["COAST_ENTRY_ALT"], 1)) TO out_p.
+    LOG ks_kv_num(i8, "EB_MAX_ENTRY_ALT", ROUND(rp_max_alt, 1)) TO out_p.
+    LOG ks_kv_num(i8, "EB_TARGET_END_ALT", ROUND(rp_tgt_alt, 1)) TO out_p.
     LOG ks_kv_num(i8, "COAST_PITCH_DEG", ROUND(rp["COAST_PITCH_DEG"], 1)) TO out_p.
     LOG ks_kv_num(i8, "BB_AIM_EB_END_SPEED", ROUND(rp["BB_AIM_EB_END_SPEED"], 1)) TO out_p.
     LOG ks_kv_num(i8, "EB_END_SPEED", ROUND(rp["EB_END_SPEED"], 1)) TO out_p.
